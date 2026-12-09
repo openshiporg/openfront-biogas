@@ -209,8 +209,8 @@ export const Media = list({
   },
   ui: { listView: { initialColumns: ['kind', 'caption', 'takenAt'] } },
   fields: {
-    image: image({ storage: 'biogas_images' }),
-    file: file({ storage: 'biogas_files' }),
+    image: image({ storage: 'biogas_private_images' }),
+    file: file({ storage: 'biogas_private_files' }),
     url: text({ ui: { description: 'Link to a file stored elsewhere (manuals, videos)' } }),
     kind: choice(['photo', 'document', 'signature', 'manual']),
     caption: text(),

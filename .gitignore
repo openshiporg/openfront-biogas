@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# files uploaded to the server's disk when no bucket is configured
+/.runtime/

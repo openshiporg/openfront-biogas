@@ -27,7 +27,8 @@ export async function seedActivity(db: Db, country: CountryCode) {
   if ((await db.lead.count()) > 0) return { created: {}, customerLogin: null as null | { email: string; password: string } }
   const preset = PRESETS[country]
   const p = preset.people
-  const step = <T>(work: (uow: UnitOfWork) => Promise<T>) => runInTransaction(db, work).then(r => r.value)
+  // One-off first-run work: each step may hold its transaction as long as the reference data does.
+  const step = <T>(work: (uow: UnitOfWork) => Promise<T>) => runInTransaction(db, work, { timeoutMs: 300_000 }).then(r => r.value)
   const created: Record<string, number> = {}
   const add = (k: string, n = 1) => (created[k] = (created[k] ?? 0) + n)
   const settings = await getSettings(db as never)

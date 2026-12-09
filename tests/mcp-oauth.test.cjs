@@ -71,8 +71,8 @@ function fakePrisma() {
   return prisma;
 }
 
-const STAFF_ROLE = { id: 'r1', name: 'Admin', canCreateTodos: true, canManageAllTodos: true, canSeeOtherPeople: true,
-  canEditOtherPeople: true, canManagePeople: true, canManageRoles: true, canAccessDashboard: true };
+const STAFF_ROLE = { id: 'r1', name: 'Owner', canAccessDashboard: true, canManageUsers: true, canManageSettings: true,
+  canManageOrders: true, canManagePayments: true, canReadPayments: true };
 const USERS = {
   customer: { id: 'customer', name: 'Cass Customer', email: 'cass@example.invalid', role: null },
   staff: { id: 'staff', name: 'Sam Staff', email: 'sam@example.invalid', role: STAFF_ROLE },
@@ -260,18 +260,18 @@ test('a customer token is the customer: no staff role, and staff mutations are r
 
   // The starter's real access rules decide, exactly as for the customer's cookie.
   const { load } = sandbox();
-  const { permissions, rules } = load('features/keystone/access.ts');
-  const { Role } = { Role: { create: permissions.canManageRoles, update: permissions.canManageRoles } };
-  assert.equal(Role.create({ session }), false);
-  assert.equal(permissions.canManagePeople({ session }), false);
-  assert.equal(permissions.canManageAllTodos({ session }), false);
+  const { permissions, rules, legacy } = load('features/keystone/access.ts');
+  assert.equal(legacy.canManageRoles({ session }), false);
+  assert.equal(permissions.canManageUsers({ session }), false);
+  assert.equal(permissions.canAccessDashboard({ session }), false);
+  assert.equal(permissions.canManagePayments({ session }), false);
   assert.deepEqual(plain(rules.canUpdatePeople({ session })), { id: { equals: 'customer' } });
-  assert.deepEqual(plain(rules.canManageTodos({ session })), { assignedTo: { id: { equals: 'customer' } } });
+  assert.deepEqual(plain(rules.canReadPeople({ session })), { id: { equals: 'customer' } });
 
   const staff = await connect(h, 'staff');
   const staffSession = await sessionFor(h, staff.tokens.access_token);
   assert.equal(staffSession.itemId, 'staff');
-  assert.equal(permissions.canManagePeople({ session: staffSession }), true);
+  assert.equal(permissions.canManageUsers({ session: staffSession }), true);
 });
 const plain = value => JSON.parse(JSON.stringify(value));
 

@@ -26,23 +26,37 @@ class Client {
   cookie = ''
   headers: Record<string, string> = {}
   constructor(public who: string) {}
+  signedIn = false
+  /**
+   * One request. A dropped database connection reads as a server error, or as a signed-out session
+   * (the session lookup failed), and a slow one as an expired transaction that rolled back, so these are tried again; every mutation carries its idempotency key,
+   * which makes a repeat safe.
+   */
   async gql<T = any>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
-    const res = await fetch(`${BASE}/api/graphql`, { method: 'POST', headers: { 'content-type': 'application/json', ...(this.cookie ? { cookie: this.cookie } : {}), ...this.headers }, body: JSON.stringify({ query, variables }) })
-    const set = res.headers.getSetCookie?.() ?? []
-    for (const c of set) {
-      const [pair] = c.split(';')
-      const name = pair.split('=')[0]
-      const rest = this.cookie.split('; ').filter(x => x && !x.startsWith(`${name}=`))
-      this.cookie = [...rest, pair].join('; ')
+    const isQuery = !/^\s*mutation\b/.test(query)
+    const text = this.signedIn && isQuery ? query.replace('{', '{ _me: authenticatedItem { ... on User { id } } ') : query
+    for (let attempt = 1; ; attempt += 1) {
+      const res = await fetch(`${BASE}/api/graphql`, { method: 'POST', headers: { 'content-type': 'application/json', ...(this.cookie ? { cookie: this.cookie } : {}), ...this.headers }, body: JSON.stringify({ query: text, variables }) })
+      const set = res.headers.getSetCookie?.() ?? []
+      for (const c of set) {
+        const [pair] = c.split(';')
+        const name = pair.split('=')[0]
+        const rest = this.cookie.split('; ').filter(x => x && !x.startsWith(`${name}=`))
+        this.cookie = [...rest, pair].join('; ')
+      }
+      const body: any = await res.json().catch(() => ({ errors: [{ message: `HTTP ${res.status}` }] }))
+      const message = body.errors?.length ? body.errors.map((e: any) => `${e.message} [${e.extensions?.code ?? ''}]`).join('; ') : ''
+      const dropped = /database server|connection pool|closed the connection|expired transaction|Transaction not found|HTTP 5\d\d/i.test(message) || (this.signedIn && (/NOT_AUTHORIZED/.test(message) || (!message && isQuery && !body.data?._me)))
+      if (dropped && attempt < 5) { await new Promise(r => setTimeout(r, 3000)); continue }
+      if (message) throw new Error(`${this.who}: ${message}`)
+      return body.data as T
     }
-    const body: any = await res.json().catch(() => ({ errors: [{ message: `HTTP ${res.status}` }] }))
-    if (body.errors?.length) throw new Error(`${this.who}: ${body.errors.map((e: any) => `${e.message} [${e.extensions?.code ?? ''}]`).join('; ')}`)
-    return body.data as T
   }
   async signIn(email: string, password: string) {
     const d = await this.gql(`mutation($e: String!, $p: String!) { authenticateUserWithPassword(email: $e, password: $p) { ... on UserAuthenticationWithPasswordSuccess { item { id } } ... on UserAuthenticationWithPasswordFailure { message } } }`, { e: email, p: password })
     const r = d.authenticateUserWithPassword
     if (!r?.item) throw new Error(`${this.who}: sign-in failed for ${email}: ${r?.message ?? ''}`)
+    this.signedIn = true
     return r.item.id as string
   }
 }
@@ -249,4 +263,4 @@ async function main() {
   for (const r of report) console.log(`  ${r.step.padEnd(36)} ${r.detail}`)
 }
 
-main().catch(e => { console.error(`✗ ${e instanceof Error ? e.message : String(e)}`); process.exit(1) })
+main().catch(e => { console.error(`✗ ${e instanceof Error ? (e.stack ?? e.message).split("\n").slice(0, 3).join(" ") : String(e)}`); process.exit(1) })

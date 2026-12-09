@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { q, company, viewer, todayIso, plusDays, requestTime } from '../../lib/server'
 import { label, money } from '../../lib/format'
 import { Page, Section, Meta, Empty, Stat } from '../../components/ui'
@@ -102,7 +103,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
       <Section title="Installed systems by status">{byStatus.length ? <Bars rows={byStatus} /> : <Empty>No systems yet.</Empty>}</Section>
       <Section title={`Arrears by age · ${fmtMoney(arrearsTotal)}`}>
         <Bars rows={arrears} fmt={fmtMoney} />
-        <Meta>Unpaid instalments past their due date. Follow up from <a className="underline" href="/dashboard/platform/plans">Payment plans</a>.</Meta>
+        <Meta>Unpaid instalments past their due date. Follow up from <Link className="underline" href="/dashboard/platform/plans">Payment plans</Link>.</Meta>
       </Section>
       <Section title={`Money in by method · last ${days} days · ${fmtMoney(takings)}`}>{byMethod.length ? <Bars rows={byMethod} fmt={fmtMoney} /> : <Empty>No verified payments in this period.</Empty>}</Section>
 

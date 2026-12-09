@@ -29,4 +29,5 @@ export function delegateOf(tx: Tx, model: string): Delegate {
   return delegate as Delegate
 }
 
-export const TRANSACTION_OPTIONS = { maxWait: 15_000, timeout: 60_000 }
+/** A database far from the app (hundreds of milliseconds a query) may need longer: DB_TRANSACTION_TIMEOUT_MS. */
+export const TRANSACTION_OPTIONS = { maxWait: 15_000, timeout: Number(process.env.DB_TRANSACTION_TIMEOUT_MS) || 60_000 }

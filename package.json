@@ -6,10 +6,13 @@
     "dev": "keystone build --no-ui && npm run migrate && next dev",
     "build": "keystone build --no-ui && npm run migrate && next build",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit -p .",
     "migrate:gen": "keystone build --no-ui && tsx features/keystone/view-order/generate-view-order.ts && keystone prisma migrate dev",
     "migrate": "prisma migrate deploy",
     "test": "vitest run",
+    "test:node": "node --test tests/*.cjs",
+    "verify": "bash tests/helpers/verify.sh",
     "seed": "tsx features/keystone/seed/run.ts"
   },
   "dependencies": {

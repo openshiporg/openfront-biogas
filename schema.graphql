@@ -9592,6 +9592,7 @@ type Mutation {
   addTicketNote(ticketId: ID!, body: String!, isCustomerVisible: Boolean, idempotencyKey: String!): JSON
   createPayLink(input: JSON!, idempotencyKey: String!): JSON
   recordOfflinePayment(sessionCode: String!, provider: String!, reference: String!, payerPhone: String, idempotencyKey: String!): JSON
+  collectOnSite(visitId: ID!, provider: String!, reference: String!, payerPhone: String, amount: Int, idempotencyKey: String!): JSON
   verifyOfflinePayment(paymentId: ID!, expectedVersion: Int, idempotencyKey: String!): JSON
   rejectOfflinePayment(paymentId: ID!, reason: String!, expectedVersion: Int, idempotencyKey: String!): JSON
   reconcilePaymentSession(sessionId: ID!): JSON
@@ -9625,6 +9626,8 @@ type Mutation {
   transitionIncentiveApplication(applicationId: ID!, action: String!, reference: String, reason: String, rejectionHandling: String, expectedVersion: Int, idempotencyKey: String!): JSON
   approveCommission(commissionId: ID!, action: String, reason: String, expectedVersion: Int, idempotencyKey: String!): JSON
   grantReferralReward(referralId: ID!, action: String, rewardKind: String, reason: String, expectedVersion: Int, idempotencyKey: String!): JSON
+  runBiogasOnboarding(answers: JSON!, idempotencyKey: String!): JSON
+  updateActiveUser(data: UserUpdateProfileInput!): User
 }
 
 union UserAuthenticationWithPasswordResult = UserAuthenticationWithPasswordSuccess | UserAuthenticationWithPasswordFailure
@@ -9903,6 +9906,7 @@ type Query {
   staffVisitSlots(from: String!, days: Int, branchId: ID, technicianId: ID): JSON
   cancellationPreview(orderId: ID!, byCompany: Boolean, kitReturned: Boolean): JSON
   staffCart(cartId: ID!): JSON
+  visitChecklist(visitId: ID!, kind: String): JSON
 }
 
 union AuthenticatedItem = User
@@ -10041,4 +10045,11 @@ type KeystoneAdminUISort {
 enum KeystoneAdminUISortDirection {
   ASC
   DESC
+}
+
+input UserUpdateProfileInput {
+  name: String
+  email: String
+  password: String
+  onboardingStatus: String
 }

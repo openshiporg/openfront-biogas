@@ -7,8 +7,9 @@ export default defineConfig({
     include: ['features/**/*.test.ts', 'tests/**/*.test.ts'],
     exclude: ['node_modules/**', '.keystone/**'],
     environment: 'node',
-    testTimeout: 60_000,
-    hookTimeout: 120_000,
+    // The scratch database is remote (about 0.1 s a query); a full sale is a few hundred queries.
+    testTimeout: 900_000,
+    hookTimeout: 900_000,
     // Database suites share one scratch schema; run files one at a time.
     fileParallelism: false,
   },
