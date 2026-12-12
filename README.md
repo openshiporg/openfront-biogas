@@ -4,6 +4,16 @@ Software for a company that sells, installs and services household, farm and ins
 
 **This is real business software. Core actions must work on the live site; local checks alone are not launch acceptance.**
 
+## Demo
+
+| | |
+|---|---|
+| **Product** | [Openfront Biogas](https://openship.org/products/openfront-biogas) |
+| **Storefront** | [biogas.openship.org](https://biogas.openship.org) |
+| **Dashboard** | [biogas.openship.org/dashboard](https://biogas.openship.org/dashboard) |
+| **User** | `biogas@openship.org` |
+| **Password** | `YOx02OqDchUmqZEiBni77EWnS6Qju8DmCd8` |
+
 ## Architecture
 
 - Next.js 16 / React 19, Keystone 6, Prisma and PostgreSQL.
