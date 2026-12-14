@@ -28,7 +28,7 @@ export async function QuoteScreen({ code }: { code: string }) {
           {q.site && <span className="text-[var(--muted)]">{[q.site.addressLine, q.site.city].filter(Boolean).join(', ')}</span>}
         </div>
       </PageHead>
-      <Section className="space-y-8">
+      <Section className="sf-document space-y-8">
         {q.status === 'accepted' && (
           <Notice tone="good" title={`Accepted${q.signedName ? ` by ${q.signedName}` : ''}${q.signedAt ? ` on ${date(q.signedAt, store.timezone)}` : ''}`}>
             {q.order ? <>Your order is under way. <Link href={`/order/${q.order.code}`} className="font-bold text-[var(--clay)] underline">See your order and pay</Link>.</> : null}
@@ -137,7 +137,7 @@ export async function OrderView({ o, tz, prepEditable, backHref }: { o: any; tz:
                 <PrepList tasks={o.installation.prepTasks} editable={prepEditable} path={backHref ?? `/order/${o.code}`} />
                 {!prepEditable && o.installation.prepTasks.some((t: any) => t.status !== 'done') && (viewer
                   ? <p className="sf-help mt-2">Tick these off from <Link href="/account/orders" className="underline">your orders</Link>.</p>
-                  : <p className="sf-help mt-2"><Link href="/sign-in" className="underline">Sign in</Link> to tick these off.</p>)}
+                  : <p className="sf-help mt-2"><Link href="/sign-in?next=/account/orders" className="underline">Sign in to your orders</Link> to tick these off.</p>)}
               </div>
             )}
           </div>
@@ -215,7 +215,7 @@ export async function OrderScreen({ code }: { code: string }) {
   return (
     <>
       <PageHead title={`Order ${o.number}`}><div className="mt-3"><Status value={o.status} /></div></PageHead>
-      <Section><OrderView o={o} tz={store.timezone} prepEditable={false} /></Section>
+      <Section className="sf-document"><OrderView o={o} tz={store.timezone} prepEditable={false} /></Section>
     </>
   )
 }

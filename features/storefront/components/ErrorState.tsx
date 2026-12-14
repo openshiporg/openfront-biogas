@@ -9,8 +9,8 @@ export function ErrorState({ error, reset }: { error: Error & { digest?: string 
     console.error(JSON.stringify({ component: 'storefront-page', digest: error.digest ?? null }))
   }, [error])
   return (
-    <div className="mx-auto max-w-[720px] px-4 py-20 text-center sm:px-6" role="alert">
-      <p className="font-bold text-[var(--clay)]">Something went wrong</p>
+    <div className="sf-status sf-frame" role="alert">
+      <p className="sf-kicker">Something went wrong</p>
       <h1 className="mt-2 text-[2rem] font-extrabold leading-tight sm:text-[2.5rem]">This page did not load</h1>
       <p className="mx-auto mt-4 max-w-lg text-lg">It is on our side, not yours. Try again in a moment. If it keeps happening, call us and we will help over the phone.</p>
       <div className="mt-8 flex flex-wrap justify-center gap-3">

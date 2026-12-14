@@ -4,27 +4,41 @@ import { getViewer } from '../lib/data/session'
 import { getStore } from '../lib/data/store'
 import { getOrder, mine } from '../lib/data/codes'
 import { date, money, statusText, word } from '../lib/format'
-import { Empty, Notice, PageHead, Rows, Section, Status } from '../components/ui'
+import { Empty, Notice, Rows, Section, Status } from '../components/ui'
 import { ChangePasswordForm, RegisterForm, ResetRedeemForm, ResetRequestForm, SignInForm } from '../components/AuthForms'
 import { BuyPlan, PayPlan, ProfileForm } from '../components/AccountForms'
 import { PrepList } from '../components/PrepList'
 import { QuoteAccept } from '../components/QuoteAccept'
 import { OrderView } from './CodeScreens'
 import { AccountNav } from '../components/AccountNav'
+import { accountDestination } from '../lib/accountDestination'
 import { signOutAction } from '../lib/actions'
 
 const when = (iso: string | null, tz: string) => (iso ? new Intl.DateTimeFormat('en', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: tz }).format(new Date(iso)) : '')
 
-/* ------------------------------------------------------------------ S19 */
+function Access({ title, intro, children }: { title: string; intro?: string; children: React.ReactNode }) {
+  return <div className="sf-frame sf-access">
+    <div>
+      <span className="sf-kicker">Customer account</span>
+      <h1>{title}</h1>
+      {intro && <p>{intro}</p>}
+      {children}
+    </div>
+    <img src="/storefront/hero.jpg" alt="" />
+  </div>
+}
 
 export async function SignInScreen({ next, created }: { next?: string; created?: boolean }) {
   const viewer = await getViewer()
-  if (viewer) redirect(viewer.isStaff ? '/dashboard' : next && next.startsWith('/') && !next.startsWith('//') ? next : '/account')
+  const destination = accountDestination(next)
+  if (viewer) redirect(viewer.isStaff ? '/dashboard' : destination.href)
   return (
-    <>
-      <PageHead title="Sign in" intro="See your quotes, orders, payments, systems and problem reports." />
-      <Section className="max-w-[560px]">{created && <div className="mb-4"><Notice title="Your account is ready">Sign in with the email and password you just chose.</Notice></div>}<SignInForm next={next} /></Section>
-    </>
+    <Access title={destination.title} intro={destination.intro}>
+      {created && <div className="mb-4"><Notice title="Your account is ready">Sign in with the email and password you just chose.</Notice></div>}
+      <SignInForm next={destination.href} />
+      {destination.href === '/account/systems' && <Link className="sf-link mt-4" href="/service-plans">Compare service plans</Link>}
+      {['/support', '/account/support'].includes(destination.href) && <Link className="sf-link mt-4" href="/support">Use a system code instead</Link>}
+    </Access>
   )
 }
 
@@ -32,10 +46,9 @@ export async function RegisterScreen() {
   const viewer = await getViewer()
   if (viewer) redirect(viewer.isStaff ? '/dashboard' : '/account')
   return (
-    <>
-      <PageHead title="Create an account" intro="Follow your installation, pay instalments and report problems in one place." />
-      <Section className="max-w-[560px]"><RegisterForm /></Section>
-    </>
+    <Access title="Create an account" intro="Follow your installation and get help with your system.">
+      <RegisterForm />
+    </Access>
   )
 }
 
@@ -43,14 +56,14 @@ export async function ResetPasswordScreen({ email, token }: { email?: string; to
   const store = await getStore()
   const canEmail = Boolean(process.env.SMTP_HOST)
   return (
-    <>
-      <PageHead title={token ? 'Choose a new password' : 'Reset your password'} />
-      <Section className="max-w-[560px] space-y-4">
+    <Access title={token ? 'Choose a new password' : 'Reset your password'}>
+      <div className="space-y-4">
         {token && email ? <ResetRedeemForm email={email} token={token} /> : canEmail ? <ResetRequestForm /> : (
           <Notice title="Call us to reset your password">We can set a new password for you{store.phone ? <> on <a href={`tel:${store.phone.replace(/[^\d+]/g, '')}`} className="font-bold underline">{store.phone}</a></> : null}.</Notice>
         )}
-      </Section>
-    </>
+      </div>
+      <Link className="sf-link mt-4" href="/sign-in">Back to sign in</Link>
+    </Access>
   )
 }
 
@@ -66,16 +79,16 @@ async function customerOrSignIn(path: string) {
 export async function AccountLayout({ children }: { children: React.ReactNode }) {
   const viewer = await getViewer()
   return (
-    <>
-      <div className="border-b border-[var(--line)] bg-[var(--cream-2)]">
+    <div className="sf-account sf-frame">
+      <aside>
         <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-4 px-4 pt-6 sm:px-6">
           <p className="text-[1.7rem] font-extrabold text-[var(--forest)] [font-family:var(--font-sf-head)]">{viewer ? `Hello, ${viewer.name.split(' ')[0] || 'there'}` : 'Your account'}</p>
           {viewer && <form action={signOutAction}><button className="min-h-11 font-bold text-[var(--clay)] underline">Sign out</button></form>}
         </div>
         <div className="mx-auto max-w-[1240px] px-4 sm:px-6"><AccountNav /></div>
-      </div>
-      {children}
-    </>
+      </aside>
+      <div className="min-w-0">{children}</div>
+    </div>
   )
 }
 

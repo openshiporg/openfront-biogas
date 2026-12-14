@@ -1,6 +1,8 @@
 import Link from 'next/link'
+import { ArrowUpRight } from 'lucide-react'
+import { PartArt, partImage } from '../components/PartArt'
 import { notFound } from 'next/navigation'
-import { fromMonthly, getPart, getPlanTemplates, getServicePlans, getShop, getStore, getSystem, getSystems, type Product } from '../lib/data/store'
+import { fromMonthly, getPart, getPlanTemplates, getServicePlans, getShop, getStore, getSystem, getSystems, type Product, type PlanTemplate } from '../lib/data/store'
 import { money, months, num, word } from '../lib/format'
 import { Arrow, Check } from '../components/Art'
 import { Empty, PageHead, Section } from '../components/ui'
@@ -34,46 +36,43 @@ export function systemImages(list: Product[]) {
 export function systemImage(p: Product, all?: Product[]) {
   return systemImages(all ?? [p]).get(p.id) ?? '/storefront/system-home.jpg'
 }
-/** Our stove photo stands in only for stoves; anything else without an uploaded photo shows its name, never another item's picture. */
-const partImage = (p: Product) => p.imageUrl || (/stove/i.test(`${p.category?.slug ?? ''} ${p.name}`) ? '/storefront/parts.jpg' : null)
-
 const specLine = (p: Product) =>
   p.spec ? [p.spec.capacityM3 && `${num(p.spec.capacityM3)} m³`, p.spec.dailyGasM3 && `${num(p.spec.dailyGasM3, 2)} m³ gas a day`, p.spec.servesPeople && `cooks for ${p.spec.servesPeople}`].filter(Boolean).join(' · ') : ''
 
 /* ------------------------------------------------------------------ S2 systems */
 
+export function SystemGrid({ systems, templates }: { systems: Product[]; templates: PlanTemplate[] }) {
+  const pics = systemImages(systems)
+  return <ul className="sf-systems">
+    {systems.map(s => {
+      const monthly = fromMonthly(s.priceAmount, templates)
+      return <li key={s.id}>
+        <Link href={`/systems/${s.slug}`}>
+          <img src={pics.get(s.id)} alt="" />
+          <div className="sf-split"><h3>{s.name}</h3><ArrowUpRight /></div>
+          <p>{specLine(s)}</p>
+          <strong>{money(s.priceAmount, s.currencyCode, { whole: true })}</strong>
+          {monthly ? <span> or {money(monthly, s.currencyCode)} a month</span> : null}
+        </Link>
+      </li>
+    })}
+  </ul>
+}
+
 export async function SystemsScreen() {
   const [systems, templates] = await Promise.all([getSystems(), getPlanTemplates()])
-  const pics = systemImages(systems)
   return (
     <>
-      <PageHead title="Biogas systems" intro="Every system is sized at a site survey, installed by our team and comes with training and a written warranty. Compare them side by side." />
+      <PageHead title="Biogas systems" intro="Compare size, daily gas output and price. Every installation includes a site survey, training and a written warranty." />
       <Section>
         {systems.length === 0 ? (
           <Empty title="Our systems are being added" action={{ href: '/get-a-quote', label: 'Ask us for a quote' }}>Tell us about your home or farm and we will recommend a system.</Empty>
         ) : (
           <>
-            <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              {systems.map(s => {
-                const m = fromMonthly(s.priceAmount, templates)
-                const img = pics.get(s.id)
-                return (
-                  <li key={s.id}>
-                    <Link href={`/systems/${s.slug}`} className="sf-card group block h-full overflow-hidden transition hover:-translate-y-0.5 hover:shadow-lg">
-                      <img src={img} alt="" className="aspect-[16/10] w-full object-cover" />
-                      <div className="p-5">
-                        <h2 className="text-xl font-bold group-hover:text-[var(--clay)]">{s.name}</h2>
-                        <p className="mt-1 text-[0.95rem] text-[var(--muted)]">{specLine(s)}</p>
-                        <p className="mt-3 font-bold text-[var(--forest)]">{money(s.priceAmount, s.currencyCode, { whole: true })}{m ? <span className="font-normal text-[var(--muted)]"> · or {money(m, s.currencyCode)} a month</span> : null}</p>
-                      </div>
-                    </Link>
-                  </li>
-                )
-              })}
-            </ul>
+            <SystemGrid systems={systems} templates={templates} />
 
             <h2 className="mt-14 text-[1.6rem] font-extrabold">Side by side</h2>
-            <div className="mt-4 overflow-x-auto rounded-[20px] border border-[var(--line)] bg-[#fffdf8]">
+            <div className="mt-4 overflow-x-auto rounded-lg border border-[var(--line)] bg-white">
               <table className="w-full min-w-[720px] text-left text-[0.95rem]">
                 <caption className="sr-only">Systems compared</caption>
                 <thead className="bg-[var(--sage)] text-[var(--forest)]">
@@ -136,9 +135,9 @@ export async function SystemScreen({ slug }: { slug: string }) {
     <>
       <PageHead title={s.name} crumbs={[{ href: '/', label: 'Home' }, { href: '/systems', label: 'Systems' }]} />
       <Section>
-        <div className="grid gap-10 lg:grid-cols-[1.1fr_1fr]">
+        <div className="sf-detail grid gap-7 lg:grid-cols-[1.1fr_1fr]">
           <div>
-            <img src={img} alt="" className="aspect-[3/2] w-full rounded-[20px] object-cover" />
+            <img src={img} alt="" className="aspect-[3/2] w-full rounded-lg object-cover" />
             {s.description && <div className="sf-prose mt-6">{s.description.split(/\n{2,}/).map((p, i) => <p key={i}>{p}</p>)}</div>}
           </div>
           <div className="space-y-6">
@@ -206,14 +205,14 @@ export async function SystemScreen({ slug }: { slug: string }) {
 
 function ProductGrid({ products }: { products: Product[] }) {
   return (
-    <ul className="mt-5 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+    <ul className="sf-parts">
       {products.map(p => {
         const img = partImage(p)
         return (
           <li key={p.id}>
-            <Link href={`/shop/p/${p.slug}`} className="sf-card group flex h-full flex-col overflow-hidden transition hover:-translate-y-0.5 hover:shadow-lg">
-              {img ? <img src={img} alt="" className="aspect-square w-full object-cover" /> : <div className="flex aspect-square w-full items-center justify-center bg-[var(--sage)] px-4 text-center font-[family-name:var(--font-sf-head)] text-lg font-bold text-[var(--forest)]">{p.name}</div>}
-              <div className="flex flex-1 flex-col p-4">
+            <Link href={`/shop/p/${p.slug}`} className="sf-part group">
+              {img ? <img src={img} alt="" /> : <PartArt name={p.name} sku={p.sku} />}
+              <div className="flex flex-1 flex-col py-4">
                 <h3 className="font-bold leading-snug group-hover:text-[var(--clay)]">{p.name}</h3>
                 {p.category && <p className="text-sm text-[var(--muted)]">{p.category.name}</p>}
                 <p className="mt-auto pt-2 font-bold text-[var(--forest)]">{money(p.priceAmount, p.currencyCode)}{p.compareAtAmount && p.compareAtAmount > p.priceAmount ? <s className="ml-2 font-normal text-[var(--muted)]">{money(p.compareAtAmount, p.currencyCode)}</s> : null}</p>
@@ -246,24 +245,26 @@ export async function ShopScreen({ category, fits }: { category?: string; fits?:
         ) : (
           <>
             {categories.length > 0 && (
-              <nav aria-label="Categories" className="flex flex-wrap gap-2">
+              <nav aria-label="Categories" className="sf-filters">
                 <Link href={href(undefined, fits)} className={chip(!category)} aria-current={!category ? 'page' : undefined}>Everything</Link>
                 {categories.map(c => <Link key={c.id} href={href(c.slug, fits)} className={chip(category === c.slug)} aria-current={category === c.slug ? 'page' : undefined}>{c.name}</Link>)}
               </nav>
             )}
             {systems.length > 0 && (
-              <form action="/shop" className="mt-4 flex flex-wrap items-end gap-3">
+              <form action="/shop" className="sf-fit">
                 {category && <input type="hidden" name="category" value={category} />}
                 <div>
                   <label htmlFor="fits" className="sf-label">Fits my system</label>
-                  <select id="fits" name="fits" defaultValue={fits ?? ''} className="sf-input min-w-[16rem]">
+                  <select key={fits} id="fits" name="fits" defaultValue={fits ?? ''} className="sf-input">
                     <option value="">Any system</option>
                     {systems.map(s => <option key={s.id} value={s.slug}>{s.name}</option>)}
                   </select>
                 </div>
                 <button className="sf-btn sf-btn-ghost sf-btn-sm" type="submit">Show</button>
+                {(fits || category) && <Link href="/shop" className="sf-link">Clear filters</Link>}
               </form>
             )}
+            {(fits || category) && list.length > 0 && <p role="status">{list.length} {list.length === 1 ? 'item' : 'items'}{fits ? ` for ${systems.find(s => s.slug === fits)?.name ?? fits}` : ''}</p>}
             {list.length === 0 ? <div className="mt-8"><Empty title="Nothing matches" action={{ href: '/shop', label: 'Show everything' }} /></div> : <ProductGrid products={list} />}
           </>
         )}
@@ -283,9 +284,9 @@ export async function PartScreen({ slug }: { slug: string }) {
     <>
       <PageHead title={p.name} crumbs={[{ href: '/', label: 'Home' }, { href: '/shop', label: 'Shop' }, ...(p.category ? [{ href: `/shop?category=${p.category.slug}`, label: p.category.name }] : [])]} />
       <Section>
-        <div className="grid gap-10 md:grid-cols-2">
-          {img ? <img src={img} alt="" className="aspect-square w-full rounded-[20px] object-cover" /> : <div className="flex aspect-square w-full items-center justify-center rounded-[20px] bg-[var(--sage)] p-8 text-center font-[family-name:var(--font-sf-head)] text-2xl font-bold text-[var(--forest)]">{p.name}</div>}
-          <div className="space-y-5">
+        <div className="sf-detail grid gap-7 md:grid-cols-2">
+          {img ? <img src={img} alt="" className="aspect-[4/3] w-full rounded-lg object-cover" /> : <PartArt name={p.name} sku={p.sku} />}
+          <div className="sf-buy space-y-5">
             <p className="font-[family-name:var(--font-sf-head)] text-3xl font-extrabold text-[var(--forest)]">{money(p.priceAmount, p.currencyCode)}{p.compareAtAmount && p.compareAtAmount > p.priceAmount ? <s className="ml-3 text-xl font-normal text-[var(--muted)]">{money(p.compareAtAmount, p.currencyCode)}</s> : null}</p>
             <p className={`font-bold ${out ? 'text-[var(--bad)]' : 'text-[var(--good)]'}`}>{p.inStock === null ? 'Available to order' : out ? 'Out of stock' : p.inStock <= 5 ? `Only ${p.inStock} left` : 'In stock'}</p>
             {p.sku && <p className="text-sm text-[var(--muted)]">Part number {p.sku}</p>}
@@ -322,12 +323,12 @@ export async function ServicePlansScreen() {
         {plans.length === 0 ? (
           <Empty title="Service plans are being set up" action={{ href: '/support', label: 'Ask for a service visit' }}>You can still book a repair or check-up any time.</Empty>
         ) : (
-          <ul className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+          <ul className="sf-plans grid gap-5 md:grid-cols-2 lg:grid-cols-3">
             {plans.map((p, i) => (
               <li key={p.id} className={`sf-card flex flex-col p-6 ${i === Math.floor(plans.length / 2) && plans.length > 2 ? 'ring-2 ring-[var(--clay)]' : ''}`}>
                 <h2 className="text-2xl font-bold">{p.name}</h2>
                 <p className="mt-2 font-[family-name:var(--font-sf-head)] text-3xl font-extrabold text-[var(--clay)]">{money(p.priceAmount, p.currencyCode)} <span className="text-base font-normal text-[var(--muted)]">{word(p.billing)}</span></p>
-                {p.description && <p className="mt-3">{p.description}</p>}
+                {p.description && p.description.replace(/[.\s]+/g, '') !== p.includedItems.join('').replace(/[.\s]+/g, '') && <p className="mt-3">{p.description}</p>}
                 <ul className="mt-4 flex-1 space-y-2">
                   {p.includedItems.length === 0 && p.visitsPerYear > 0 && <li className="flex gap-2"><Check className="h-5 w-5 shrink-0" />{p.visitsPerYear} check-up visit{p.visitsPerYear === 1 ? '' : 's'} a year</li>}
                   {p.includedItems.length === 0 && Number(p.partsDiscountPercent) > 0 && <li className="flex gap-2"><Check className="h-5 w-5 shrink-0" />{num(p.partsDiscountPercent)}% off parts</li>}

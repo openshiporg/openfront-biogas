@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { telHref } from '../lib/format'
 import { IconClose, IconMenu, IconPhone } from './Art'
 
@@ -30,21 +30,29 @@ export function NavLinks({ items }: { items: Item[] }) {
 
 export function MobileMenu({ items, phone }: { items: Item[]; phone: string }) {
   const [open, setOpen] = useState(false)
+  const menu = useRef<HTMLDialogElement>(null)
   const path = usePathname()
-  useEffect(() => setOpen(false), [path])
+  useEffect(() => { menu.current?.close() }, [path])
   useEffect(() => {
-    document.body.style.overflow = open ? 'hidden' : ''
-    return () => { document.body.style.overflow = '' }
+    if (!open) return
+    const previous = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const desktop = window.matchMedia('(min-width: 1024px)')
+    const close = () => menu.current?.close()
+    desktop.addEventListener('change', close)
+    return () => {
+      document.body.style.overflow = previous
+      desktop.removeEventListener('change', close)
+    }
   }, [open])
   return (
     <div className="lg:hidden">
-      <button type="button" onClick={() => setOpen(true)} className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--forest)] hover:bg-[var(--sage)]" aria-label="Open the menu" aria-expanded={open}>
+      <button type="button" onClick={() => { menu.current?.showModal(); setOpen(true) }} aria-haspopup="dialog" className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--forest)] hover:bg-[var(--sage)]" aria-label="Open the menu" aria-expanded={open}>
         <IconMenu />
       </button>
-      {open && (
-        <div className="fixed inset-0 z-50 flex flex-col bg-[var(--cream)]" role="dialog" aria-modal="true" aria-label="Menu">
+      <dialog ref={menu} onClose={() => setOpen(false)} className="sf-menu" aria-label="Menu">
           <div className="flex h-[72px] items-center justify-end px-4">
-            <button type="button" onClick={() => setOpen(false)} className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--forest)] hover:bg-[var(--sage)]" aria-label="Close the menu">
+            <button type="button" onClick={() => menu.current?.close()} className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--forest)] hover:bg-[var(--sage)]" aria-label="Close the menu">
               <IconClose />
             </button>
           </div>
@@ -52,17 +60,16 @@ export function MobileMenu({ items, phone }: { items: Item[]; phone: string }) {
             <ul className="divide-y divide-[var(--line)]">
               {items.map(i => (
                 <li key={i.href}>
-                  <Link href={i.href} className={`flex min-h-14 items-center text-xl font-bold ${isActive(path || '', i.href) ? 'text-[var(--clay)]' : 'text-[var(--forest)]'}`}>{i.label}</Link>
+                  <Link href={i.href} onClick={() => menu.current?.close()} className={`flex min-h-14 items-center text-xl font-bold ${isActive(path || '', i.href) ? 'text-[var(--clay)]' : 'text-[var(--forest)]'}`}>{i.label}</Link>
                 </li>
               ))}
             </ul>
             <div className="mt-8 space-y-3 pb-10">
-              <Link href="/get-a-quote" className="sf-btn w-full">Get a quote</Link>
+              <Link href="/get-a-quote" onClick={() => menu.current?.close()} className="sf-btn w-full">Get a quote</Link>
               {phone && <a href={telHref(phone)} className="sf-btn sf-btn-ghost w-full"><IconPhone /> Call {phone}</a>}
             </div>
           </nav>
-        </div>
-      )}
+      </dialog>
     </div>
   )
 }

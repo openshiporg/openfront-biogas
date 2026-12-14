@@ -1,4 +1,5 @@
-import { getStore } from '../lib/data/store'
+import Link from 'next/link'
+import { getStore, getSystems } from '../lib/data/store'
 import { getViewer } from '../lib/data/session'
 import { PageHead, Section } from '../components/ui'
 import { Calculator } from '../components/Calculator'
@@ -10,19 +11,30 @@ export async function CalculatorScreen() {
   const store = await getStore()
   return (
     <>
-      <PageHead title="Size my system" intro="Tell us what waste you have and what you spend on cooking fuel. We will show the gas you could make, the system that fits and how soon it pays for itself." />
-      <Section><Calculator currencyCode={store.currencyCode} /></Section>
+      <PageHead title="System calculator" intro="Estimate your gas output, system size and payback period from your daily waste and fuel costs." />
+      <Section className="sf-sizing"><Calculator currencyCode={store.currencyCode} /></Section>
     </>
   )
 }
 
 /* S5 */
 export async function GetAQuoteScreen({ q }: { q: { interest?: string; system?: string; assessment?: string; ref?: string } }) {
-  const [store, viewer] = await Promise.all([getStore(), getViewer()])
+  const [store, viewer, systems] = await Promise.all([getStore(), getViewer(), q.system ? getSystems() : []])
+  const selected = systems.find(s => s.slug === q.system)
   return (
     <>
-      <PageHead title="Get a quote" intro={<>Four short steps. We reply with a written quote, with options and payment plans.{store.phone ? <> Prefer to talk? Call <a href={telHref(store.phone)} className="font-bold text-[var(--clay)] underline">{store.phone}</a>.</> : null}</>} />
-      <Section className="max-w-[900px]">
+      <Section className="sf-request">
+        <aside>
+          <span className="sf-kicker">System installation</span>
+          <h1>Get a quote</h1>
+          {selected && <div>
+            <strong>Quote for {selected.name}</strong>
+            <div><Link href={`/systems/${selected.slug}`} className="sf-link mb-2">Back to {selected.name}</Link></div>
+          </div>}
+          <p>Tell us about your site. We’ll send a written quote with system options and payment plans.</p>
+          {store.phone && <a href={telHref(store.phone)} className="sf-link mt-3">Call {store.phone}</a>}
+          <img src="/storefront/system-bag.jpg" alt="" />
+        </aside>
         <QuoteRequest
           country={store.country}
           currencyCode={store.currencyCode}

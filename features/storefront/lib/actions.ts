@@ -3,6 +3,7 @@
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { revalidatePath } from 'next/cache'
+import { accountDestination } from './accountDestination'
 import { CART_COOKIE, SESSION_COOKIE, gql } from './data/client'
 
 /*
@@ -182,11 +183,6 @@ async function startSession(email: string, password: string): Promise<Result<nul
   return { ok: true, data: null }
 }
 
-const safeNext = (v: unknown) => {
-  const s = typeof v === 'string' ? v : ''
-  return s.startsWith('/') && !s.startsWith('//') ? s : '/account'
-}
-
 export async function signInAction(_prev: Result<null> | null, form: FormData): Promise<Result<null>> {
   const email = String(form.get('email') || '').trim()
   const password = String(form.get('password') || '')
@@ -195,7 +191,7 @@ export async function signInAction(_prev: Result<null> | null, form: FormData): 
   if (!r.ok) return r
   const who = await gql<{ authenticatedItem: { role: { canAccessDashboard: boolean } | null } | null }>('{ authenticatedItem { ... on User { role { canAccessDashboard } } } }')
   if (who.ok && who.data.authenticatedItem?.role?.canAccessDashboard) redirect('/dashboard')
-  redirect(safeNext(form.get('next')))
+  redirect(accountDestination(form.get('next')).href)
 }
 
 export async function registerAction(_prev: Result<null> | null, form: FormData): Promise<Result<null>> {

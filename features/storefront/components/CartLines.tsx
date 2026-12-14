@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import Link from 'next/link'
+import { PartArt, partImage } from './PartArt'
 import { useRouter } from 'next/navigation'
 import { removeCartLineAction, updateCartLineAction } from '../lib/actions'
 import { money } from '../lib/format'
@@ -25,9 +26,11 @@ export function CartLines({ lines, currencyCode }: { lines: CartLine[]; currency
   return (
     <div>
       <ul className="divide-y divide-[var(--line)]">
-        {lines.map(l => (
+        {lines.map(l => {
+          const image = partImage(l)
+          return (
           <li key={l.id} className={`flex flex-wrap items-center gap-4 py-4 ${busy === l.id ? 'opacity-60' : ''}`}>
-            {l.imageUrl ? <img src={l.imageUrl} alt="" className="h-16 w-16 rounded-[12px] object-cover" /> : <div className="h-16 w-16 rounded-[12px] bg-[var(--sage)]" aria-hidden="true" />}
+            {image ? <img src={image} alt="" className="h-16 w-16 rounded-[12px] object-cover" /> : <div className="w-16"><PartArt name={l.name} /></div>}
             <div className="min-w-[10rem] flex-1">
               <Link href={`/shop/p/${l.slug}`} className="font-bold text-[var(--forest)] hover:underline">{l.name}</Link>
               <p className="text-sm text-[var(--muted)]">{money(l.unitAmount, currencyCode)} each</p>
@@ -40,7 +43,8 @@ export function CartLines({ lines, currencyCode }: { lines: CartLine[]; currency
             <p className="w-24 text-right font-bold text-[var(--forest)]">{money(l.totalAmount, currencyCode)}</p>
             <button type="button" className="min-h-11 px-2 text-sm font-bold text-[var(--clay)] underline" disabled={busy === l.id} onClick={() => run(l.id, () => removeCartLineAction(l.id))}>Remove</button>
           </li>
-        ))}
+          )
+        })}
       </ul>
       {error && <p role="alert" className="mt-2 text-[#8f2a15]">{error}</p>}
     </div>
