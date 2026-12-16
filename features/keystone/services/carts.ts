@@ -100,12 +100,20 @@ export async function removeCartLine(tx: Tx, cartId: string, lineId: string) {
   await tx.cartLine.deleteMany({ where: { id: lineId, cartId } })
 }
 
+function requireDestination(address: unknown) {
+  const fields = address as { addressLine?: unknown; directions?: unknown } | null
+  if (!str(fields?.addressLine) && !str(fields?.directions)) {
+    throw new DomainError(Codes.INVALID_INPUT, 'Enter a delivery address or directions to your site.')
+  }
+}
+
 export async function setCartFulfilment(tx: Tx, cartId: string, input: { fulfilment: string; pickupBranchId?: string | null; address?: Record<string, string>; name?: string; email?: string; phone?: string }) {
   const fulfilment = oneOf(input.fulfilment, ['delivery', 'pickup'] as const, 'Delivery or pickup')
   const address = Object.fromEntries(['addressLine', 'city', 'region', 'country', 'postcode', 'directions'].map(k => [k, str(input.address?.[k], 300)]))
   let serviceAreaId: string | null = null
   let pickupBranchId: string | null = null
   if (fulfilment === 'delivery') {
+    requireDestination(address)
     const area = await matchArea(tx, address)
     if (!area) throw new DomainError(Codes.OUT_OF_AREA, 'We do not deliver to that address yet. Pick up at a branch, or call us.')
     serviceAreaId = area.id
@@ -114,7 +122,8 @@ export async function setCartFulfilment(tx: Tx, cartId: string, input: { fulfilm
     if (!branch?.isActive) throw new DomainError(Codes.INVALID_INPUT, 'Pick a branch to collect from.')
     pickupBranchId = branch.id
   }
-  await tx.cart.update({ where: { id: cartId }, data: { fulfilment, address, serviceAreaId, pickupBranchId, name: str(input.name, 200), email: normEmail(input.email), phone: normPhone(input.phone) } })
+  const saved = await tx.cart.updateMany({ where: { id: cartId, status: 'active' }, data: { fulfilment, address, serviceAreaId, pickupBranchId, name: str(input.name, 200), email: normEmail(input.email), phone: normPhone(input.phone) } })
+  if (saved.count !== 1) throw new DomainError(Codes.STALE_STATE, 'This cart is no longer active. Check your orders before trying again.')
 }
 
 /**
@@ -131,6 +140,7 @@ export async function completeCart(uow: UnitOfWork, actor: Actor, cartId: string
   if (!priced.lines.length) throw new DomainError(Codes.INVALID_INPUT, 'Your cart is empty.')
   for (const l of priced.lines) if (l.available < l.quantity) throw new DomainError(Codes.OUT_OF_STOCK, `Only ${l.available} ${l.name} left.`, { field: l.productId })
   if (cart.fulfilment === 'delivery' && !cart.serviceAreaId) throw new DomainError(Codes.INVALID_INPUT, 'Add a delivery address.')
+  if (cart.fulfilment === 'delivery') requireDestination(cart.address)
   if (cart.fulfilment === 'pickup' && !cart.pickupBranchId) throw new DomainError(Codes.INVALID_INPUT, 'Pick a branch to collect from.')
   const customer = actor.kind === 'user' && actor.customerId
     ? await tx.customer.findUnique({ where: { id: actor.customerId } })
