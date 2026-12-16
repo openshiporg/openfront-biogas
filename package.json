@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit -p .",
     "migrate:gen": "keystone build --no-ui && tsx features/keystone/view-order/generate-view-order.ts && keystone prisma migrate dev",
     "migrate": "prisma migrate deploy",
-    "test": "vitest run",
+    "test": "node --import tsx --test fulfilment.test.ts && vitest run",
     "test:node": "node --test tests/*.cjs",
     "verify": "bash tests/helpers/verify.sh",
     "seed": "tsx features/keystone/seed/run.ts"

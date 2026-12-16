@@ -10,6 +10,7 @@ cd "$(dirname "$0")/../.."
 
 echo "== typecheck"; npx --no-install tsc --noEmit -p .
 echo "== lint"; npx --no-install eslint --quiet .
+node --import tsx --test fulfilment.test.ts
 echo "== node tests"; node --test tests/*.cjs 2>&1 | grep -E "^# (tests|pass|fail|skipped)"; node --test tests/*.cjs > /dev/null 2>&1
 
 if [ -z "${BIOGAS_TEST_DATABASE_URL:-}" ]; then
