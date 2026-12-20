@@ -19,21 +19,53 @@ export function QuoteRequest(props: { country: string; currencyCode: string; tim
   const [slotKey] = useKey()
   const [interest, setInterest] = useState(['home', 'farm', 'institution'].includes(initial.interest ?? '') ? initial.interest! : 'home')
   const [area, setArea] = useState({ postcode: '', region: '', city: '' })
-  const [served, setServed] = useState<null | { served: boolean; name?: string }>(null)
-  const [slot, setSlot] = useState<{ date: string; slotIndex: number } | null>(null)
+  const [coverage, setCoverage] = useState<null | { areaKey: string; served: boolean; name?: string }>(null)
+  const [selection, setSelection] = useState<null | { areaKey: string; slot: { date: string; slotIndex: number } }>(null)
+  const postcode = area.postcode.trim()
+  const region = area.region.trim()
+  const areaKey = JSON.stringify([props.country, region, postcode])
+  const served = coverage?.areaKey === areaKey ? coverage : null
+  const slot = selection?.areaKey === areaKey && served?.served !== false ? selection.slot : null
+
+  // Country comes from props, not changeArea. Forget the previous visit even
+  // when the next country change returns to the same address.
+  const [lastCountry, setLastCountry] = useState(props.country)
+  if (lastCountry !== props.country) {
+    setLastCountry(props.country)
+    setCoverage(null)
+    setSelection(null)
+  }
+
+  function changeArea(field: 'postcode' | 'region', value: string) {
+    if (area[field].trim() !== value.trim()) {
+      setSelection(null)
+      setCoverage(null)
+    }
+    setArea(current => ({ ...current, [field]: value }))
+  }
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<Done | null>(null)
   const [pending, start] = useTransition()
 
   // Tell the visitor at once whether we work where they are (S5).
   useEffect(() => {
-    if (!area.postcode.trim() && !area.region.trim()) return setServed(null)
+    if (!postcode && !region) return
+    let current = true
     const t = setTimeout(async () => {
-      const r = await checkAreaAction({ postcode: area.postcode.trim() || undefined, region: area.region.trim() || undefined, country: props.country })
-      if (r.ok) setServed({ served: Boolean(r.data?.served), name: r.data?.area?.name })
+      try {
+        const r = await checkAreaAction({ postcode: postcode || undefined, region: region || undefined, country: props.country })
+        if (!current || !r.ok || typeof r.data?.served !== 'boolean') return
+        setCoverage({ areaKey, served: r.data.served, name: r.data.area?.name })
+        if (!r.data.served) setSelection(null)
+      } catch {
+        // Coverage is advisory. A failed lookup must not prevent a quote request.
+      }
     }, 450)
-    return () => clearTimeout(t)
-  }, [area.postcode, area.region, props.country])
+    return () => {
+      current = false
+      clearTimeout(t)
+    }
+  }, [areaKey, postcode, region, props.country])
 
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -106,8 +138,8 @@ export function QuoteRequest(props: { country: string; currencyCode: string; tim
         <div className="clear-left grid gap-4 sm:grid-cols-2">
           <Field label="Address or farm name" htmlFor="addressLine"><input id="addressLine" name="addressLine" className="sf-input" autoComplete="street-address" /></Field>
           <Field label="Town or village" htmlFor="city"><input id="city" value={area.city} onChange={e => setArea(a => ({ ...a, city: e.target.value }))} className="sf-input" autoComplete="address-level2" /></Field>
-          <Field label="Region or district" htmlFor="region"><input id="region" value={area.region} onChange={e => setArea(a => ({ ...a, region: e.target.value }))} className="sf-input" autoComplete="address-level1" /></Field>
-          <Field label="Postcode" htmlFor="postcode" help="If you have one"><input id="postcode" value={area.postcode} onChange={e => setArea(a => ({ ...a, postcode: e.target.value }))} className="sf-input" autoComplete="postal-code" /></Field>
+          <Field label="Region or district" htmlFor="region"><input id="region" value={area.region} onChange={e => changeArea('region', e.target.value)} className="sf-input" autoComplete="address-level1" /></Field>
+          <Field label="Postcode" htmlFor="postcode" help="If you have one"><input id="postcode" value={area.postcode} onChange={e => changeArea('postcode', e.target.value)} className="sf-input" autoComplete="postal-code" /></Field>
         </div>
         <Field label="How to find you" htmlFor="directions" help="Landmarks help our team"><textarea id="directions" name="directions" className="sf-input" rows={2} /></Field>
         {served && (served.served
@@ -118,7 +150,7 @@ export function QuoteRequest(props: { country: string; currencyCode: string; tim
       <fieldset className="sf-card space-y-4 p-6">
         <legend className="float-left mb-2 text-xl font-bold text-[var(--forest)]">3. A site survey (optional)</legend>
         <p className="clear-left">Pick a time for us to visit and measure up{props.surveyFeeAmount > 0 ? `. The survey costs ${money(props.surveyFeeAmount, props.currencyCode)}, which comes off your system if you go ahead` : ''}. Or leave it and we will call you.</p>
-        {served?.served === false ? <p className="text-[var(--muted)]">Online booking opens when you are in an area we cover.</p> : (area.region || area.postcode) ? <SlotPicker value={slot} onChange={setSlot} area={{ postcode: area.postcode || undefined, region: area.region || undefined, country: props.country }} timeZone={props.timeZone} /> : <p className="text-[var(--muted)]">Fill in your region or postcode above to see open times.</p>}
+        {served?.served === false ? <p className="text-[var(--muted)]">Online booking opens when you are in an area we cover.</p> : (region || postcode) ? <SlotPicker key={areaKey} value={slot} onChange={next => setSelection(next ? { areaKey, slot: next } : null)} area={{ postcode: postcode || undefined, region: region || undefined, country: props.country }} timeZone={props.timeZone} /> : <p className="text-[var(--muted)]">Fill in your region or postcode above to see open times.</p>}
       </fieldset>
 
       <fieldset className="sf-card space-y-4 p-6">
