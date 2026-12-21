@@ -1,22 +1,19 @@
-import bcrypt from 'bcryptjs'
 import type { Tx } from '../lib/db'
 import type { UnitOfWork } from '../lib/unitOfWork'
 import { DomainError, Codes } from '../lib/errors'
 import { auditChange } from '../lib/cas'
 import { requirePermission, type Actor } from '../lib/actor'
-import { nextNumber, publicCode, randomToken } from '../lib/sequence'
+import { nextNumber, publicCode } from '../lib/sequence'
 import { PRESETS, type CountryCode, type Preset } from '../../platform/onboarding/lib/presets'
-import { CHECKLISTS, FAQS, GUIDES, ROLES, STAFF, STORIES } from '../../platform/onboarding/lib/content'
+import { CHECKLISTS, FAQS, GUIDES, ROLES, STORIES } from '../../platform/onboarding/lib/content'
 import { permissionNames } from '../access'
 import { str } from './util'
 
 /**
  * First-run onboarding (section 9). Five answers pick a preset; the reference data (company, branches,
- * catalogue, stock, plans, checklists, content, roles, staff) is upserted by natural keys, so running
- * twice creates nothing new. The first month of work is loaded once, through the same services the
- * dashboard uses (seed/activity.ts), and only when the company has no leads yet.
+ * catalogue, plans, checklists, content and roles) never includes staff accounts or stock receipts.
  */
-export type OnboardingAnswers = { companyName?: string; country: CountryCode; sells?: string[]; instalments?: boolean; paymentMethods?: string[]; withActivity?: boolean }
+export type OnboardingAnswers = { companyName?: string; country: CountryCode; sells?: string[]; instalments?: boolean; paymentMethods?: string[] }
 
 const counter = () => {
   const created: Record<string, number> = {}
@@ -24,8 +21,6 @@ const counter = () => {
 }
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
-const prefixedEmail = (first: string, last: string, domain: string) => `${first}.${last}`.toLowerCase().replace(/[^a-z.]/g, '') + `@${domain}`
-
 export async function seedReference(uow: UnitOfWork, actor: Actor, answers: OnboardingAnswers) {
   requirePermission(actor, 'canManageOnboarding')
   const preset = PRESETS[answers.country]
@@ -106,13 +101,11 @@ export async function seedReference(uow: UnitOfWork, actor: Actor, answers: Onbo
     partIds[p.sku] = row.id
   }
   const kits = [...preset.kits.filter(k => (k.m3 <= 4 ? sells.has('home') : sells.has('farm'))), ...(sells.has('institution') ? [preset.institutional] : [])]
-  const kitIds: string[] = []
   for (const k of kits) {
     const row = await upsertProduct(k.sku, {
       name: k.name, type: 'digester_kit', description: `${k.name}: a ${k.m3} m³ ${k.tech.replace('_', ' ')} digester. About ${k.gas} m³ of gas a day, ${k.hours} hours of cooking, for up to ${k.people} people.`,
       priceAmount: k.price, installFeeAmount: k.install, taxable: true, isPublished: true, isSerialized: true, sellOnline: k.sellOnline, requiresInstallation: true, requiresSurvey: k.requiresSurvey, warrantyMonths: k.reactorWarranty, categoryId: catIds.systems, unitCostAmount: Math.round(k.price * 0.6),
     })
-    kitIds.push(row.id)
     if (!(await tx.digesterSpec.findUnique({ where: { productId: row.id } }))) {
       await tx.digesterSpec.create({ data: { productId: row.id, isPublished: true, capacityM3: String(k.m3), technology: k.tech, feedstockTypes: k.cattle ? ['cattle', 'pig', 'poultry', 'kitchen'] : ['kitchen'], minDailyFeedKg: String(k.feedMin), maxDailyFeedKg: String(k.feedMax), dailyGasM3: String(k.gas), cookingHoursPerDay: String(k.hours), servesPeople: k.people, minAnimals: k.cattle ? { cattle: k.cattle, pigs: k.cattle * 3, poultry: k.cattle * 40 } : {}, footprintLengthM: String(Math.round(Math.sqrt(k.m3) * 20) / 10 + 1), footprintWidthM: String(Math.round(Math.sqrt(k.m3) * 10) / 10 + 0.5), waterPerDayL: String(k.feedMin), reactorWarrantyMonths: k.reactorWarranty, partsWarrantyMonths: 12, installHours: String(Math.max(6, k.m3)), surveyKind: k.surveyKind, preInstallTemplateId: templateIds.pre_install, installTemplateId: templateIds.install } })
       // Bill of materials: the kit ships with a stove, filter, trap, valve and 10 m of pipe.
@@ -125,27 +118,6 @@ export async function seedReference(uow: UnitOfWork, actor: Actor, answers: Onbo
       partIds[`${k.sku}-R`] = reactor.id
     }
   }
-  // Stock: warehouse and each branch.
-  const locations = await tx.stockLocation.findMany({ where: { type: { in: ['warehouse', 'branch'] } } })
-  for (const [sku, id] of Object.entries(partIds)) {
-    const part = preset.parts.find(p => p.sku === sku)
-    const qty = part ? part.stock : 12
-    for (const loc of locations) {
-      const lvl = await tx.stockLevel.findUnique({ where: { productId_locationId: { productId: id, locationId: loc.id } } })
-      if (lvl) continue
-      const onHand = loc.type === 'warehouse' ? qty : Math.ceil(qty / 4)
-      await tx.stockLevel.create({ data: { productId: id, locationId: loc.id, onHand, reserved: 0, reorderPoint: Math.ceil(onHand / 5) } })
-      await tx.stockMovement.create({ data: { type: 'receipt', quantity: onHand, productId: id, locationId: loc.id, refType: 'Onboarding', refId: 'opening', reason: 'Opening stock' } })
-      c.add('stockLevels')
-    }
-  }
-  // Serial numbers for kits in the warehouse.
-  for (const [i, id] of kitIds.entries()) {
-    const have = await tx.serializedUnit.count({ where: { productId: id } })
-    const rows = Array.from({ length: Math.max(0, 6 - have) }, (_, k) => ({ serialNumber: `${kits[i].sku}-${String(2600 + have + k + 1).padStart(5, '0')}`, status: 'in_stock', productId: id, locationId: warehouse!.id }))
-    if (rows.length) { await tx.serializedUnit.createMany({ data: rows, skipDuplicates: true }); c.add('serials', rows.length) }
-  }
-
   // Plans.
   const plans = answers.instalments === false ? preset.planFromMonthly.slice(0, 1) : preset.planFromMonthly
   for (const [i, p] of plans.entries()) {
@@ -198,32 +170,16 @@ export async function seedReference(uow: UnitOfWork, actor: Actor, answers: Onbo
     c.add('manuals')
   }
 
-  // Roles and staff.
-  const roleIds: Record<string, string> = {}
+  // Define roles without provisioning users.
   for (const r of ROLES) {
+    if (await tx.role.findUnique({ where: { name: r.name } })) continue
     const perms = r.name === 'Owner' ? Object.fromEntries(permissionNames.map(n => [n, true])) : Object.fromEntries(permissionNames.map(n => [n, Boolean(r.perms[n])]))
-    const row = await tx.role.findUnique({ where: { name: r.name } })
-    roleIds[r.name] = row ? row.id : (await tx.role.create({ data: { name: r.name, discountLimitPercent: r.discount, ...perms } })).id
-    if (!row) c.add('roles')
+    await tx.role.create({ data: { name: r.name, discountLimitPercent: r.discount, ...perms } })
+    c.add('roles')
   }
-  const people = preset.people
-  const staffDomain = company.email.split('@')[1] ?? 'example.com'
-  // One shared first password, shown once to the owner in the dialog result; staff change it on sign-in.
-  const staffPassword = `${slug(company.name).split('-')[0]}-${randomToken(6)}`
-  let staffCreated = 0
-  for (const [i, s] of STAFF.entries()) {
-    const first = people.first[(i * 3) % people.first.length]
-    const last = people.last[(i * 5 + 2) % people.last.length]
-    const email = prefixedEmail(first, last, staffDomain)
-    if (await tx.user.findUnique({ where: { email } })) continue
-    const user = await tx.user.create({ data: { name: `${first} ${last}`, email, phone: `${people.phonePrefix}${String(1000 + i).slice(-4)}`, password: await bcrypt.hash(staffPassword, 10), roleId: roleIds[s.role], branchId: branchIds[i % branchIds.length], onboardingStatus: 'completed' } })
-    staffCreated += 1
-    if (s.role === 'Technician') await tx.stockLocation.create({ data: { name: `${first}'s van`, type: 'van', technicianId: user.id, branchId: branchIds[i % branchIds.length] } })
-  }
-  if (staffCreated) c.add('staff', staffCreated)
 
   auditChange(uow, actor, 'CompanySettings', '1', 'onboarding.reference', { country: preset.country, created: c.created })
-  return { created: c.created, staffPassword: staffCreated ? staffPassword : null }
+  return { created: c.created }
 }
 
 export type SeedContext = { preset: Preset; tx: Tx }

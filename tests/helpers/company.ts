@@ -1,7 +1,7 @@
 /**
  * A real company for the state-machine suites: the empty test schema, then the same onboarding
  * (`seedReference`, United States preset, Juniper Biogas) the dashboard runs. Actors are built from
- * the roles and staff onboarding created, exactly as `actorFromSession` builds them from a cookie.
+ * the configured roles and test-only staff, exactly as `actorFromSession` builds them from a cookie.
  */
 import type { PrismaClient } from '@prisma/client'
 import { command } from '../../features/keystone/lib/command'
@@ -9,6 +9,7 @@ import { permissionNames, type Permission } from '../../features/keystone/access
 import { systemActor, type Actor } from '../../features/keystone/lib/actor'
 import type { UnitOfWork } from '../../features/keystone/lib/unitOfWork'
 import { seedReference, type OnboardingAnswers } from '../../features/keystone/services/onboarding'
+import { prepareCompanyFixtures } from './companyFixtures'
 import { resetDatabase, uniqueKey } from './db'
 
 export const US_ANSWERS: OnboardingAnswers = { country: 'US', companyName: 'Juniper Biogas', sells: ['home', 'farm', 'institution', 'parts'], instalments: true, paymentMethods: ['stripe', 'mobile_money', 'bank_transfer', 'cash'] }
@@ -16,7 +17,11 @@ export const US_ANSWERS: OnboardingAnswers = { country: 'US', companyName: 'Juni
 export async function onboardCompany(prisma: PrismaClient, opts: { reset?: boolean } = {}) {
   if (opts.reset !== false) await resetDatabase(prisma)
   const actor = systemActor('onboarding')
-  return command(prisma, { name: 'runBiogasOnboarding', actor, idempotencyKey: uniqueKey('onboard'), params: US_ANSWERS, timeoutMs: 300_000 }, uow => seedReference(uow, actor, US_ANSWERS))
+  return command(prisma, { name: 'runBiogasOnboarding', actor, idempotencyKey: uniqueKey('onboard'), params: US_ANSWERS, timeoutMs: 300_000 }, async uow => {
+    const reference = await seedReference(uow, actor, US_ANSWERS)
+    await prepareCompanyFixtures(uow)
+    return reference
+  })
 }
 
 /** The actor for the first seeded user holding `roleName`, with that role's real permissions. */

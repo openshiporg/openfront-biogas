@@ -30,7 +30,7 @@ export type OnboardingAnswersInput = {
 };
 
 export type OnboardingResult =
-  | { success: true; created: Record<string, number>; staffPassword: string | null; customerLogin: { email: string; password: string } | null }
+  | { success: true; created: Record<string, number> }
   | { success: false; error: string };
 
 /**
@@ -46,5 +46,5 @@ export async function runOnboarding(answers: OnboardingAnswersInput, idempotency
   const r = response.data?.runBiogasOnboarding;
   if (!r?.created) return { success: false, error: 'Setup did not return a result.' };
   revalidatePath('/dashboard', 'layout');
-  return { success: true, created: r.created, staffPassword: r.staffPassword ?? null, customerLogin: r.customerLogin ?? null };
+  return { success: true, created: r.created };
 }

@@ -38,7 +38,7 @@ npm start
 
 Schema changes use `npm run migrate:gen` against an isolated scratch database, then reviewed committed migrations. **Never use `prisma db push`.** The build script also applies committed migrations; inspect the target before running it.
 
-First-run dashboard onboarding creates the company's reference data and policy defaults. `npm run seed -- --country=US --name="Juniper Biogas"` runs the same onboarding and initial activity; it is idempotent. It prints newly created login credentials once, so keep its output private. Do not re-seed a business database without authorization.
+Create the owner account through `/dashboard/init`. First-run dashboard onboarding loads company reference data and policy defaults, not staff accounts, inventory or trading activity. Review the catalogue, payment instructions and company settings before trading. `npm run seed -- --country=US --name="Juniper Biogas"` requires an existing owner and loads the same reference data. It can overwrite settings. Do not re-seed a business database without authorization.
 
 ### Payments and uploads
 

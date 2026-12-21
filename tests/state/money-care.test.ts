@@ -395,7 +395,7 @@ describe.skipIf(!hasTestDatabase)('§11 money, care and isolation', () => {
 
   describe('18. the seed', () => {
     it('runs twice without duplicates and has none of the banned words', async () => {
-      const { seedActivity } = await import('../../features/keystone/services/activity')
+      const { seedActivity } = await import('../helpers/activity')
       const { onboardCompany: again } = await import('../helpers/company')
       const count = async () => {
         const out: Record<string, number> = {}

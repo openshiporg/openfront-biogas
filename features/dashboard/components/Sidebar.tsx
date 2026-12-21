@@ -372,7 +372,7 @@ export function Sidebar({ adminMeta, user, onOpenDialog }: SidebarProps) {
             steps={[{
               href: '#onboarding',
               title: 'Set up your company',
-              description: 'Five questions, then your catalogue, branches, plans, staff logins and a first month of work.',
+              description: 'Company settings, catalogue, branches, plans and roles.',
             }]}
             onboardingStatus={user?.onboardingStatus}
             menuItemsCount={user?.menuItemsCount}

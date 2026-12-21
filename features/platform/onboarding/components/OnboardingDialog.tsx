@@ -49,7 +49,7 @@ export default function OnboardingDialog({ isOpen, onClose }: { isOpen: boolean;
   const [step, setStep] = useState<Step>('ask')
   const [error, setError] = useState<string | null>(null)
   const [answers, setAnswers] = useState<OnboardingAnswersInput>({ companyName: 'Juniper Biogas', country: 'US', sells: SELLS.map(s => s.id), instalments: true, paymentMethods: METHODS.map(m => m.id) })
-  const [result, setResult] = useState<{ created: Record<string, number>; staffPassword: string | null; customerLogin: { email: string; password: string } | null } | null>(null)
+  const [result, setResult] = useState<{ created: Record<string, number> } | null>(null)
   const key = useRef(`onboarding-${crypto.randomUUID()}`)
 
   if (!isOpen) return null
@@ -78,7 +78,7 @@ export default function OnboardingDialog({ isOpen, onClose }: { isOpen: boolean;
         <DialogHeader className="shrink-0 border-b px-4 py-4 sm:px-6">
           <DialogTitle>Set up your company</DialogTitle>
           <DialogDescription>
-            Five questions. We then load your catalogue, branches, plans, checklists, staff logins and a first month of work for your country. Loading again keeps what is there and adds nothing twice.
+            Company settings, catalogue, branches, plans, checklists and roles.
           </DialogDescription>
         </DialogHeader>
 
@@ -128,18 +128,6 @@ export default function OnboardingDialog({ isOpen, onClose }: { isOpen: boolean;
             <p>
               Loaded {Object.entries(result?.created ?? {}).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${words(k)}`).join(', ') || 'nothing new: your company was already set up'}.
             </p>
-            {result?.staffPassword ? (
-              <div className="rounded-md border bg-muted/40 p-3">
-                <p className="font-medium">Staff first password: <code className="select-all">{result.staffPassword}</code></p>
-                <p className="text-muted-foreground">Every staff login uses it until they change it. It is shown once; copy it now. Staff emails are on the Team page.</p>
-              </div>
-            ) : null}
-            {result?.customerLogin ? (
-              <div className="rounded-md border bg-muted/40 p-3">
-                <p className="font-medium">Customer login: <code className="select-all">{result.customerLogin.email}</code> / <code className="select-all">{result.customerLogin.password}</code></p>
-                <p className="text-muted-foreground">Sign in on the storefront to see a system, a payment plan, a ticket and a quote from the customer side.</p>
-              </div>
-            ) : null}
             <div className="flex flex-wrap gap-4">
               <Link href="/dashboard/platform/home" className="font-medium underline underline-offset-4" onClick={onClose}>Today</Link>
               <Link href="/dashboard/platform/leads" className="font-medium underline underline-offset-4" onClick={onClose}>Leads</Link>
