@@ -113,7 +113,11 @@ export async function SystemsScreen() {
 
 export async function SystemScreen({ slug }: { slug: string }) {
   const [s, templates, store] = await Promise.all([getSystem(slug), getPlanTemplates(), getStore()])
-  if (!s) notFound()
+  if (s === undefined) return <Section>
+    <p role="alert">System details could not be loaded.</p>
+    <div className="mt-4 flex gap-4"><a href="" className="sf-link">Try again</a><Link href="/systems" className="sf-link">All systems</Link></div>
+  </Section>
+  if (s === null) notFound()
   const m = fromMonthly(s.priceAmount, templates)
   const sp = s.spec
   const img = systemImages(await getSystems()).get(s.id) ?? systemImage(s)
@@ -277,7 +281,11 @@ export async function ShopScreen({ category, fits }: { category?: string; fits?:
 
 export async function PartScreen({ slug }: { slug: string }) {
   const p = await getPart(slug)
-  if (!p) notFound()
+  if (p === undefined) return <Section>
+    <p role="alert">Product details could not be loaded.</p>
+    <div className="mt-4 flex gap-4"><a href="" className="sf-link">Try again</a><Link href="/shop" className="sf-link">Back to shop</Link></div>
+  </Section>
+  if (p === null) notFound()
   const img = partImage(p)
   const out = p.inStock !== null && p.inStock <= 0
   return (

@@ -150,7 +150,8 @@ export type SystemDetail = Product & {
   fitsParts: Product[]
 }
 
-export const getSystem = cache(async (slug: string): Promise<SystemDetail | null> => {
+// Both detail readers reserve null for a confirmed miss and undefined for an unavailable read.
+export const getSystem = cache(async (slug: string): Promise<SystemDetail | null | undefined> => {
   const r = await gqlOrNull<{ products: any[] }>(
     `query($slug: String!) { products(where: { slug: { equals: $slug }, type: { equals: "digester_kit" }, isPublished: { equals: true } }, take: 1) {
       ${PRODUCT_FIELDS}
@@ -160,8 +161,10 @@ export const getSystem = cache(async (slug: string): Promise<SystemDetail | null
     } }`,
     { slug },
   )
-  const p = r?.products?.[0]
-  if (!p) return null
+  if (!Array.isArray(r?.products)) return undefined
+  if (!r.products.length) return null
+  const p = r.products[0]
+  if (!p?.id || p.slug !== slug) return undefined
   return {
     ...toProduct(p),
     components: (p.kitComponents ?? []).filter((k: any) => k.component).map((k: any) => ({ quantity: k.quantity ?? 1, name: k.component.name, slug: k.component.isPublished ? k.component.slug : '', type: k.component.type })),
@@ -190,7 +193,7 @@ export const getShop = cache(async (): Promise<{ products: ShopItem[]; categorie
 
 export type Part = Product & { fits: { name: string; slug: string }[]; inStock: number | null }
 
-export const getPart = cache(async (slug: string): Promise<Part | null> => {
+export const getPart = cache(async (slug: string): Promise<Part | null | undefined> => {
   const r = await gqlOrNull<{ products: any[] }>(
     `query($slug: String!) { products(where: { slug: { equals: $slug }, type: { in: ["appliance", "part", "consumable"] }, isPublished: { equals: true } }, take: 1) {
       ${PRODUCT_FIELDS}
@@ -199,8 +202,10 @@ export const getPart = cache(async (slug: string): Promise<Part | null> => {
     } }`,
     { slug },
   )
-  const p = r?.products?.[0]
-  if (!p) return null
+  if (!Array.isArray(r?.products)) return undefined
+  if (!r.products.length) return null
+  const p = r.products[0]
+  if (!p?.id || p.slug !== slug) return undefined
   const levels = Array.isArray(p.stockLevels) ? p.stockLevels : null
   return {
     ...toProduct(p),
