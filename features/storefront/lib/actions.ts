@@ -99,13 +99,10 @@ export async function setFulfilmentAction(input: Record<string, unknown>) {
 }
 
 export async function completeCartAction(idempotencyKey: string) {
-  const r = await call<{ orderCode: string; sessionCode: string }>('mutation($k: String!) { completeCart(idempotencyKey: $k) }', { k: idempotencyKey }, 'completeCart')
-  if (r.ok) {
-    const jar = await cookies()
-    jar.delete(CART_COOKIE)
-    revalidatePath('/', 'layout')
-  }
-  return r
+  // A converted cart is already inactive. Keep its HttpOnly proof for a lost
+  // response until the next add replaces it. Refresh after navigation: a render
+  // of /checkout now would redirect to /cart before the caller has the pay link.
+  return call<{ orderCode: string; sessionCode: string }>('mutation($k: String!) { completeCart(idempotencyKey: $k) }', { k: idempotencyKey }, 'completeCart')
 }
 
 /* ----------------------------------------------------------------- payments */

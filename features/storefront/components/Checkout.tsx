@@ -40,9 +40,11 @@ export function Checkout({ cart: initial, branches, country, viewer }: { cart: C
   function place() {
     start(async () => {
       setError(null)
-      const r = await completeCartAction(key)
+      const r = await completeCartAction(key).catch(() => null)
+      if (!r) return setError('Order confirmation was interrupted. Retry here to check the same order.')
       if (!r.ok) return setError(r.error)
       router.push(`/pay/${r.data.sessionCode}`)
+      router.refresh()
     })
   }
 

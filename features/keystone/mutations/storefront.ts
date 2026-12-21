@@ -7,7 +7,7 @@ import { createLeadCore, parseLeadInput, matchArea } from '../services/leads'
 import { openSlots, todayLocal } from '../services/scheduling'
 import { bookSurveyForLead, cancelByCode, rescheduleByCode } from '../services/visits'
 import { acceptQuote, declineQuote, viewQuote } from '../services/quotes'
-import { addToCart, cartByToken, completeCart, newCart, priceCart, removeCartLine, setCartFulfilment, updateCartLine } from '../services/carts'
+import { addToCart, cartByToken, completeCart, hashToken, newCart, priceCart, removeCartLine, setCartFulfilment, updateCartLine } from '../services/carts'
 import { attachCardIntent, captureCard, providerCode, reconcileSession, submitOffline } from '../services/payments'
 import { openTicket } from '../services/tickets'
 import { setPrepTask } from '../services/systems'
@@ -254,9 +254,13 @@ export const storefrontResolvers = {
       return priceCart(c.prisma, cart.id)
     }),
     completeCart: op(async (_r, a: { idempotencyKey: string }, c) => {
-      const cart = await cartByToken(c.prisma, cartToken(c))
-      const actor = guest(c, `cart:${cart?.id ?? 'none'}`)
+      // Conversion clears Cart.tokenHash. Bind guest receipts to the original proof,
+      // not the disappearing active row. Signed-in calls retain their user principal.
+      const token = cartToken(c)
+      const actor = guest(c, token ? `checkout:${hashToken(token)}` : 'checkout:missing')
+      if (actor.kind === 'guest' && !token) throw new DomainError(Codes.NOT_FOUND, 'Your cart is empty.')
       return run(c, 'completeCart', actor, a, async uow => {
+        const cart = await cartByToken(uow.tx, token)
         if (!cart) {
           // A replay after the cart converted is answered from the receipt before this runs.
           throw new DomainError(Codes.NOT_FOUND, 'Your cart is empty.')
