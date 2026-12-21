@@ -5,7 +5,7 @@ import { auditChange } from '../lib/cas'
 import { requirePermission, type Actor } from '../lib/actor'
 import { nextNumber, publicCode } from '../lib/sequence'
 import { PRESETS, type CountryCode, type Preset } from '../../platform/onboarding/lib/presets'
-import { CHECKLISTS, FAQS, GUIDES, ROLES, STORIES } from '../../platform/onboarding/lib/content'
+import { CHECKLISTS, FAQS, GUIDES, ROLES } from '../../platform/onboarding/lib/content'
 import { permissionNames } from '../access'
 import { str } from './util'
 
@@ -36,8 +36,8 @@ export async function seedReference(uow: UnitOfWork, actor: Actor, answers: Onbo
   const settingsData = {
     name: company.name, legalName: company.legalName, country: preset.country, currencyCode: company.currencyCode, timezone: company.timezone, units: company.units, phone: company.phone, whatsappNumber: company.whatsappNumber, email: company.email, address: company.address,
     taxRatePercent: company.taxRatePercent, taxLabel: company.taxLabel, taxInclusive: company.taxInclusive, surveyFeeAmount: company.surveyFeeAmount, referralRewardAmount: company.referralRewardAmount,
-    heroText: company.heroText, about: company.about, offlinePaymentInstructions: instructions,
-    impactNumbers: [{ label: 'Systems installed', value: '480+' }, { label: 'Still working at 12 months', value: '94%' }, { label: 'Tonnes of CO₂ avoided a year', value: '1,900' }],
+    // Leave public claims to the operator: empty defaults on create, untouched on rerun.
+    offlinePaymentInstructions: instructions,
     onboardingAnswers: answers as never, onboardedAt: uow.now,
   }
   if (existing) await tx.companySettings.update({ where: { id: existing.id }, data: settingsData })
@@ -156,11 +156,6 @@ export async function seedReference(uow: UnitOfWork, actor: Actor, answers: Onbo
     if (await tx.faq.findFirst({ where: { question: f.question } })) continue
     await tx.faq.create({ data: { ...f, sortOrder: i, isPublished: true } })
     c.add('faqs')
-  }
-  for (const s of STORIES) {
-    if (await tx.story.findUnique({ where: { slug: s.slug } })) continue
-    await tx.story.create({ data: { ...s, isPublished: true } })
-    c.add('stories')
   }
   for (const k of kits) {
     const title = `${k.name} owner's manual`

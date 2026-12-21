@@ -17,11 +17,11 @@ function load(file, imports = {}) {
 }
 const presets = load('platform/onboarding/lib/presets')
 const content = load('platform/onboarding/lib/content')
-function setup({ deny = false, interrupt = false, receipt } = {}) {
+function setup({ deny = false, interrupt = false, receipt, company = null } = {}) {
   const writes = [], completed = [], audits = []
   let activities = 0, executions = 0
   const tx = new Proxy({}, { get: (_, model) => ({
-    findUnique: async () => null, findFirst: async () => null, count: async () => 0,
+    findUnique: async () => null, findFirst: async () => model === 'companySettings' ? company : null, count: async () => 0,
     findMany: async () => [{ type: 'warehouse', id: 'warehouse' }],
     create: async ({ data }) => { writes.push([model, data]); return { ...data, id: String(writes.length) } },
     createMany: async ({ data }) => { writes.push([model, data]) },
@@ -80,6 +80,29 @@ for (const flag of [undefined, true, false]) test(`interrupted status, replay an
   assert.deepEqual(s.counts(), { executions: 1, activities: 0 })
   assert.deepEqual(Object.keys(result), ['created'])
 })
+for (const country of ['US', 'KE', 'IN', 'PK']) {
+  for (const existing of [false, true]) test(country + (existing ? ': preserve merchant content' : ': no invented claims at setup'), async () => {
+    const company = existing ? { id: 1, heroText: 'Our headline', about: 'Our history', impactNumbers: [{ label: 'Sites', value: '8' }] } : null
+    const s = setup({ company })
+    const { created } = await s.run({ country, companyName: 'Local Energy' })
+    const settings = s.writes.filter(([model]) => model === 'companySettings')
+    assert.equal(settings.length, 1)
+    const data = settings[0][1]
+    assert.equal(data.name, 'Local Energy')
+    assert.equal(data.country, country)
+    assert.equal(Object.hasOwn(data, 'id'), !existing)
+    // Omit on creation (empty schema defaults) and on update (keep merchant content).
+    for (const key of ['impactNumbers', 'heroText', 'about']) assert.equal(Object.hasOwn(data, key), false, key)
+    assert.ok(created.faqs > 0)
+  })
+  test(country + ': setup does not publish testimonials', async () => {
+    const s = setup()
+    const { created } = await s.run({ country })
+    assert.equal(s.writes.some(([model]) => model === 'story'), false)
+    assert.equal(created.stories, undefined)
+  })
+}
+
 test('pre-upgrade receipt never returns login material or resumes activity', async () => {
   const s = setup({ receipt: { created: { roles: 1 }, staffPassword: 'old' } })
   assert.deepEqual(await s.run({ country: 'IN' }), { created: { roles: 1 } })

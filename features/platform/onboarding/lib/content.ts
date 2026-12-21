@@ -1,4 +1,4 @@
-/** Shared onboarding content: checklists, guides, FAQs, stories and roles (section 9). Plain, real wording. */
+/** Shared onboarding content: checklists, guides, FAQs and roles (section 9). Plain, real wording. */
 
 export const CHECKLISTS: { kind: string; name: string; items: { prompt: string; inputType?: string; unit?: string; isRequired?: boolean; helpText?: string; choices?: string[] }[] }[] = [
   { kind: 'survey_farm', name: 'Farm and home site survey', items: [
@@ -82,12 +82,6 @@ export const FAQS = [
   { category: 'Installation', question: 'Do I need a site survey?', answer: 'For farm and institutional systems, yes: we check feed, water, space and soil so the system works. Small home kits can be bought without one.' },
   { category: 'Using it', question: 'Is biogas safe?', answer: 'Yes, when the line is fitted and checked properly. We leak-check every gas line under pressure and train your family before we leave.' },
   { category: 'Service', question: 'What does the warranty cover?', answer: 'The reactor, the gas line, the appliances and our workmanship, each for the period on your receipt. Report a problem any time on our support page.' },
-]
-
-export const STORIES = [
-  { slug: 'dairy-family-cooks-on-gas', title: 'A dairy family stops buying cooking fuel', customerName: 'The Alvarez family', location: 'Dripping Springs', body: 'With four cows and a FarmTube 8 the family cooks every meal on biogas and uses the slurry on their vegetable beds.', savingsText: 'Saves about 70 a month on fuel' },
-  { slug: 'school-kitchen-waste-to-gas', title: 'A school kitchen turns food waste into gas', customerName: 'Hill Country Academy', location: 'Wimberley', body: 'The KitchenCycle 20 takes the day’s food waste and supplies the gas for the lunch stoves.', savingsText: 'Cuts kitchen gas bills by half' },
-  { slug: 'homestead-small-kit', title: 'A homestead starts small', customerName: 'Grace and Tom', location: 'Kyle', body: 'Two goats, a few chickens and kitchen scraps run a HomeBag 2 that covers their morning and evening cooking.', savingsText: 'Paid back in under three years' },
 ]
 
 const P = (...names: string[]) => Object.fromEntries(names.map(n => [n, true]))
