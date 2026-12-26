@@ -84,6 +84,8 @@ function picker(reads, bookings = [], props = {}) {
     },
     pick: (slotIndex, technician, second) => { ui.choose('Free slot', `2030-01-07|${slotIndex}`); ui.choose('Technician', technician); if (second) ui.choose('Second', second) },
     press: async (label = 'Book') => { view().find(n => n.type === 'button' && text(n).startsWith(label)).props.onClick({ type: 'click' }); await settle() },
+    /** Clicks Close as a browser would: a disabled button does nothing. Returns whether the picker is still open. */
+    close: () => { const button = view().find(n => n.type === 'button' && text(n) === 'Close'); if (!button.props.disabled) button.props.onClick(); return ui.buttons().includes('Close') },
     buttons: () => view().filter(n => n.type === 'button').map(text),
     alert: () => view().filter(n => n.props.role === 'alert').map(text).join(' | '),
     text: () => { index = 0; return view().filter(n => n.type === 'span').map(text).join(' | ') },
@@ -303,4 +305,57 @@ test('a refused booking on later dates reloads those same dates', async () => {
   await ui.press()
   assert.match(ui.alert(), /That slot was just taken/)
   assert.deepEqual(starts(ui).slice(1), ['2030-01-20+14', '2030-01-20+14'])
+})
+
+const later = () => { let answer; const reply = new Promise(resolve => { answer = resolve }); return [reply, answer] }
+
+test('Close does nothing while a booking is being sent, so it cannot look cancelled', async () => {
+  const [reply, answer] = later()
+  const ui = picker([free(slot(0, 'ana'))], [reply])
+  await ui.press()
+  ui.pick(0, 'ana')
+  const booking = ui.press()
+  assert.equal(ui.close(), true)
+  assert.equal(ui.shows('Technician'), 'ana')
+  answer({ ok: true, data: {} })
+  await booking
+  assert.match(ui.text(), /Booked/)
+  assert.ok(!ui.buttons().includes('Close'))
+  assert.deepEqual([ui.sent.length, ui.refreshed()], [1, 1])
+})
+
+test('after a refusal, Close waits for the free slots to reload, then closes the picker for good', async () => {
+  const [reload, answer] = later()
+  const ui = picker([free(slot(0, 'ana')), reload, free(slot(1, 'ana'))], [no(TAKEN)])
+  await ui.press()
+  ui.pick(0, 'ana')
+  const booking = ui.press()
+  await Promise.resolve()
+  assert.equal(ui.asked.length, 2)
+  assert.equal(ui.close(), true)
+  answer(free(slot(1, 'ana')))
+  await booking
+  assert.match(ui.alert(), /That slot was just taken/)
+  assert.equal(ui.close(), false)
+  assert.equal(ui.sent.length, 1)
+  await ui.press()
+  assert.equal(ui.alert(), '')
+  assert.ok(ui.buttons().includes('Close'))
+})
+
+test('Close waits for other dates to load, and works at once when nothing is running or a request has failed', async () => {
+  const [dates, answer] = later()
+  const ui = picker([free(slot(0, 'ana')), dates])
+  await ui.press()
+  const loading = ui.press('Later')
+  assert.equal(ui.close(), true)
+  answer(no('Lookup failed'))
+  await loading
+  assert.equal(ui.close(), false)
+  const refused = picker([free(slot(0, 'ana'))], [no(MOVED)])
+  await refused.press()
+  refused.pick(0, 'ana')
+  await refused.press()
+  assert.equal(refused.close(), false)
+  assert.equal(refused.sent.length, 1)
 })

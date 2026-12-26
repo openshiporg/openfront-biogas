@@ -101,7 +101,8 @@ export function SlotPicker({ visitId, expectedVersion, create, from, near, techs
       <button type="button" onClick={book} disabled={pending} className={cn(pillClass, 'border')}>{pending ? 'Working' : submit}</button>
       {first > from ? <button type="button" onClick={() => load('', [plusDays(first, -WINDOW), from].sort()[1])} disabled={pending} className={cn(pillClass, 'border')}>Earlier dates</button> : null}
       <button type="button" onClick={() => load('', plusDays(first, WINDOW))} disabled={pending} className={cn(pillClass, 'border')}>Later dates</button>
-      <button type="button" onClick={() => setSlots(null)} className="h-8 px-2 text-sm text-muted-foreground hover:underline">Close</button>
+      {/* Closing cannot stop a request already sent, and its reply could open the picker again. */}
+      <button type="button" onClick={() => setSlots(null)} disabled={pending} className="h-8 px-2 text-sm text-muted-foreground hover:underline disabled:opacity-50 disabled:hover:no-underline">Close</button>
       {!slots.length ? <span className="text-xs text-muted-foreground">{first === from ? `No free slots in the next ${WINDOW} days.` : `No free slots from ${day(first)} to ${day(plusDays(first, WINDOW - 1))}.`}</span> : null}
       {error ? <span role="alert" className="w-full break-words text-xs text-red-600">{error}</span> : null}
     </div>
