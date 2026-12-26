@@ -21,8 +21,8 @@ export function SlotPicker({ visitId, expectedVersion, create, from, techs, time
   const router = useRouter();
   const [slots, setSlots] = React.useState<Slot[] | null>(null);
   const [choice, setChoice] = React.useState('');
-  const [tech, setTech] = React.useState('');
-  const [second, setSecond] = React.useState('');
+  const [techChoice, setTech] = React.useState('');
+  const [secondChoice, setSecond] = React.useState('');
   const [error, setError] = React.useState('');
   const [done, setDone] = React.useState('');
   const [pending, start] = React.useTransition();
@@ -32,16 +32,19 @@ export function SlotPicker({ visitId, expectedVersion, create, from, techs, time
   const fmt = (iso: string) => new Intl.DateTimeFormat('en-US', { timeZone: timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
   const day = (d: string) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(`${d}T00:00:00Z`));
 
-  function load() {
-    setError('');
+  function load(reason = '') {
+    setError(reason);
     start(async () => {
       const r = await runQuery('staffVisitSlots', { from, days: 14, ...(branchId ? { branchId } : {}) });
-      if (!r.ok) { setError(r.error); return; }
+      if (!r.ok) { setError(reason ? `${reason} Free slots could not be refreshed: ${r.error}` : r.error); return; }
       setSlots(((r.data as Slot[]) ?? []).filter(s => s.technicianIds.length));
     });
   }
 
   const slot = slots?.find(s => `${s.date}|${s.slotIndex}` === choice);
+  // A refresh can drop a chosen technician from the slot; never submit one the selects no longer offer.
+  const tech = slot?.technicianIds.includes(techChoice) ? techChoice : '';
+  const second = secondChoice !== tech && slot?.technicianIds.includes(secondChoice) ? secondChoice : '';
   function book() {
     if (!slot || !tech) { setError('Pick a slot and a technician.'); return; }
     const input = { ...(visitId ? { visitId, expectedVersion } : create), date: slot.date, slotIndex: slot.slotIndex, technicianIds: [tech, ...(second && second !== tech ? [second] : [])] };
@@ -51,14 +54,15 @@ export function SlotPicker({ visitId, expectedVersion, create, from, techs, time
     setError(''); setDone('');
     start(async () => {
       const r = await runCommand('scheduleVisit', { input }, k, paths);
-      if (!r.ok) { setError(r.error); if (/slot|CAPACITY/i.test(r.error)) load(); return; }
+      // Refusals arrive as text without their code. Both a taken slot and a day off mean the free list on screen is out of date.
+      if (!r.ok) { if (/slot|CAPACITY/i.test(r.error) || r.error === 'That technician is off that day.') load(`${r.error} Check the slot and technicians before trying again.`); else setError(r.error); return; }
       key.current = null; setDone('Booked'); setSlots(null); setChoice(''); router.refresh();
     });
   }
 
   if (!slots) return (
     <div className="flex flex-wrap items-center gap-2">
-      <button type="button" onClick={load} disabled={pending} className={cn(pillClass, 'border')}>{pending ? 'Working' : `${submit}…`}</button>
+      <button type="button" onClick={() => load()} disabled={pending} className={cn(pillClass, 'border')}>{pending ? 'Working' : `${submit}…`}</button>
       {error ? <span role="alert" className="text-xs text-red-600">{error}</span> : null}
       {done ? <span className="text-xs text-emerald-600">{done}</span> : null}
     </div>

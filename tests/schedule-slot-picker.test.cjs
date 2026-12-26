@@ -1,0 +1,211 @@
+// Staff slot picker: when a booking is refused because the slot has gone or a technician is now off that day, the
+// dispatcher must still see why, and a technician who is no longer free must not be sent again.
+// The real picker, with refusals raised by the real takeSlots and passed through the dashboard's real error filter.
+// React's hooks run in memory; the router, the two server calls and the rows are stand-ins, so nothing is scheduled.
+// Run: node --test tests/schedule-slot-picker.test.cjs
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const ts = require('typescript')
+
+function load(file, ports = {}) {
+  const fileName = path.join(__dirname, '..', 'features', file)
+  const { outputText, diagnostics } = ts.transpileModule(fs.readFileSync(fileName, 'utf8'), { fileName, reportDiagnostics: true,
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } })
+  assert.equal(diagnostics.length, 0, `${file} does not parse`)
+  const out = {}
+  Function('exports', 'require', outputText)(out, name => { assert.ok(Object.hasOwn(ports, name), name); return ports[name] })
+  return out
+}
+const jsx = (type, props) => ({ type, props })
+const nodes = n => Array.isArray(n) ? n.flatMap(nodes) : n?.props ? [n, ...nodes(n.props.children)] : []
+const text = n => Array.isArray(n) ? n.map(text).join('') : n?.props ? text(n.props.children) : typeof n === 'string' || typeof n === 'number' ? String(n) : ''
+
+const { takeSlots } = load('keystone/services/scheduling.ts', {
+  '../lib/errors': load('keystone/lib/errors.ts'), '../lib/time': load('keystone/lib/time.ts'),
+  './settings': { getSettings: async () => ({ slotsPerTechnicianPerDay: 4, timezone: 'UTC' }) },
+})
+const { publicGraphQLErrorMessage } = load('dashboard/lib/security.ts')
+/** The text the picker receives when takeSlots refuses this technician. */
+async function refusal({ off = false, taken = false }) {
+  const tx = {
+    technicianTimeOff: { findFirst: async () => (off ? { id: 'off' } : null) }, $executeRaw: async () => 0,
+    visitSlotUsage: { create: async () => { if (taken) throw Object.assign(new Error('duplicate'), { code: 'P2002' }) } },
+  }
+  const error = await takeSlots(tx, 'visit', '2030-01-07', 0, ['ana']).then(() => assert.fail('expected a refusal'), caught => caught)
+  assert.equal(error.code, 'CAPACITY_FULL')
+  return publicGraphQLErrorMessage({ response: { errors: [{ message: error.message, extensions: { code: error.code } }] } })
+}
+const MOVED = 'This was changed by someone else. Reload and try again.'
+let TAKEN, OFF
+test.before(async () => { TAKEN = await refusal({ taken: true }); OFF = await refusal({ off: true }) })
+const slot = (slotIndex, ...technicianIds) => ({ date: '2030-01-07', slotIndex, windowStart: '2030-01-07T09:00:00Z', windowEnd: '2030-01-07T11:00:00Z', technicianIds })
+const free = (...slots) => ({ ok: true, data: slots })
+const no = error => ({ ok: false, error })
+
+/** `reads` answers each request for free slots in turn, `bookings` each attempt to book. */
+function picker(reads, bookings = []) {
+  const cells = [], running = new Set(), sent = [], asked = []
+  let index = 0, refreshed = 0
+  const React = {
+    useState(initial) {
+      const cell = cells[index++] ??= { value: initial }
+      return [cell.value, next => { cell.value = typeof next === 'function' ? next(cell.value) : next }]
+    },
+    useRef(current) { return cells[index++] ??= { current } },
+    useTransition: () => [running.size > 0, work => { const job = Promise.resolve(work()).finally(() => running.delete(job)); running.add(job) }],
+  }
+  const ports = {
+    react: React, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'fragment' },
+    'next/navigation': { useRouter: () => ({ refresh() { refreshed++ } }) }, '@/lib/utils': { cn: () => '' },
+    '../../components/CommandForm': { inputClass: '' }, '../../components/ActionButton': { pillClass: '' },
+    '../../actions/commands': {
+      runQuery: async (operation, input) => { assert.equal(operation, 'staffVisitSlots'); asked.push(input); assert.ok(reads.length, 'unexpected read of free slots'); return reads.shift() },
+      runCommand: async (operation, { input }, key) => { assert.equal(operation, 'scheduleVisit'); sent.push({ technicianIds: input.technicianIds, slotIndex: input.slotIndex, key }); assert.ok(bookings.length, 'unexpected booking'); return bookings.shift() },
+    },
+  }
+  const out = load('platform/schedule/components/SlotPicker.tsx', ports)
+  const view = () => {
+    index = 0
+    return nodes(out.SlotPicker({ visitId: 'visit', expectedVersion: 3, from: '2030-01-06', techs: [{ id: 'ana', name: 'Ana' }, { id: 'ben', name: 'Ben' }, { id: 'cy', name: 'Cy' }], timezone: 'UTC', paths: [] }))
+  }
+  const select = label => { const field = view().find(n => n.type === 'label' && text(n).startsWith(label)); return field && nodes(field).find(n => n.type === 'select') }
+  const settle = async () => { while (running.size) await Promise.all(running) }
+  const ui = {
+    sent, asked, refreshed: () => refreshed,
+    /** What a select shows: its value only while that value is still offered. */
+    shows: label => { const field = select(label); return field && nodes(field).some(n => n.type === 'option' && n.props.value === field.props.value) ? field.props.value : '' },
+    choose: (label, value) => {
+      const field = select(label)
+      assert.ok(nodes(field).some(n => n.type === 'option' && n.props.value === value), `${label} offers ${value}`)
+      field.props.onChange({ target: { value } })
+    },
+    pick: (slotIndex, technician, second) => { ui.choose('Free slot', `2030-01-07|${slotIndex}`); ui.choose('Technician', technician); if (second) ui.choose('Second', second) },
+    press: async () => { view().find(n => n.type === 'button' && text(n).startsWith('Book')).props.onClick({ type: 'click' }); await settle() },
+    alert: () => view().filter(n => n.props.role === 'alert').map(text).join(' | '),
+    text: () => { index = 0; return view().filter(n => n.type === 'span').map(text).join(' | ') },
+  }
+  return ui
+}
+
+test('when the slot has just been taken, the reason stays on screen after the free slots reload', async () => {
+  const ui = picker([free(slot(0, 'ana'), slot(1, 'ana')), free(slot(1, 'ana'))], [no(TAKEN)])
+  await ui.press()
+  ui.pick(0, 'ana')
+  await ui.press()
+  assert.equal(ui.asked.length, 2)
+  assert.match(ui.alert(), /That slot was just taken/)
+  assert.equal(ui.shows('Free slot'), '')
+})
+
+test('a second technician who is no longer free is dropped and not sent again', async () => {
+  const ui = picker([free(slot(0, 'ana', 'ben', 'cy')), free(slot(0, 'ana', 'cy'))], [no(TAKEN), { ok: true, data: {} }])
+  await ui.press()
+  ui.pick(0, 'ana', 'ben')
+  await ui.press()
+  assert.equal(ui.shows('Technician'), 'ana')
+  assert.equal(ui.shows('Second'), '')
+  await ui.press()
+  assert.deepEqual(ui.sent.map(booking => booking.technicianIds), [['ana', 'ben'], ['ana']])
+  assert.notEqual(ui.sent[0].key, ui.sent[1].key)
+})
+
+test('a lead technician who is no longer free must be chosen again before anything is sent', async () => {
+  const ui = picker([free(slot(0, 'ana', 'ben')), free(slot(0, 'ben'))], [no(TAKEN), { ok: true, data: {} }])
+  await ui.press()
+  ui.pick(0, 'ana')
+  await ui.press()
+  assert.equal(ui.shows('Technician'), '')
+  await ui.press()
+  assert.equal(ui.sent.length, 1)
+  assert.match(ui.alert(), /Pick a slot and a technician/)
+  ui.choose('Technician', 'ben')
+  await ui.press()
+  assert.deepEqual(ui.sent[1].technicianIds, ['ben'])
+})
+
+test('when no slots are left, both the refusal and the empty list are stated', async () => {
+  const ui = picker([free(slot(0, 'ana')), free()], [no(TAKEN)])
+  await ui.press()
+  ui.pick(0, 'ana')
+  await ui.press()
+  assert.match(ui.alert(), /That slot was just taken/)
+  assert.match(ui.text(), /No free slots in the next 14 days/)
+})
+
+test('when the reload also fails, both problems are stated', async () => {
+  const ui = picker([free(slot(0, 'ana')), no('Lookup failed')], [no(TAKEN)])
+  await ui.press()
+  ui.pick(0, 'ana')
+  await ui.press()
+  assert.match(ui.alert(), /That slot was just taken.*Lookup failed/)
+})
+
+test('a lead technician now off that day is dropped after one reload, with the reason shown and nothing resent', async () => {
+  const ui = picker([free(slot(0, 'ana', 'ben'), slot(1, 'ana')), free(slot(0, 'ben'))], [no(OFF), { ok: true, data: {} }])
+  await ui.press()
+  ui.pick(0, 'ana')
+  await ui.press()
+  assert.equal(ui.asked.length, 2)
+  assert.equal(ui.sent.length, 1)
+  assert.match(ui.alert(), /That technician is off that day/)
+  assert.equal(ui.shows('Technician'), '')
+  assert.throws(() => ui.choose('Technician', 'ana'), /offers ana/)
+  ui.choose('Technician', 'ben')
+  await ui.press()
+  assert.deepEqual(ui.sent.map(booking => booking.technicianIds), [['ana'], ['ben']])
+  assert.notEqual(ui.sent[0].key, ui.sent[1].key)
+  assert.equal(ui.asked.length, 2)
+})
+
+test('a second technician now off that day is dropped and the lead is kept', async () => {
+  const ui = picker([free(slot(0, 'ana', 'ben', 'cy')), free(slot(0, 'ana', 'cy'))], [no(OFF)])
+  await ui.press()
+  ui.pick(0, 'ana', 'ben')
+  await ui.press()
+  assert.equal(ui.shows('Technician'), 'ana')
+  assert.equal(ui.shows('Second'), '')
+  assert.match(ui.alert(), /That technician is off that day/)
+  assert.equal(ui.sent.length, 1)
+})
+
+test('if the day off was cancelled meanwhile, the same booking is only retried by hand and keeps its key', async () => {
+  const ui = picker([free(slot(0, 'ana')), free(slot(0, 'ana'))], [no(OFF), { ok: true, data: {} }])
+  await ui.press()
+  ui.pick(0, 'ana')
+  await ui.press()
+  assert.equal(ui.sent.length, 1)
+  assert.equal(ui.shows('Technician'), 'ana')
+  await ui.press()
+  assert.equal(ui.sent.length, 2)
+  assert.equal(ui.sent[0].key, ui.sent[1].key)
+})
+
+test('another refusal is shown without a reload, and trying the same booking again reuses its key', async () => {
+  const ui = picker([free(slot(0, 'ana', 'ben'))], [no(MOVED), { ok: true, data: {} }])
+  await ui.press()
+  ui.pick(0, 'ana', 'ben')
+  await ui.press()
+  assert.equal(ui.alert(), MOVED)
+  assert.equal(ui.asked.length, 1)
+  await ui.press()
+  assert.deepEqual(ui.sent.map(booking => booking.technicianIds), [['ana', 'ben'], ['ana', 'ben']])
+  assert.equal(ui.sent[0].key, ui.sent[1].key)
+  assert.equal(ui.refreshed(), 1)
+  assert.match(ui.text(), /Booked/)
+  assert.equal(ui.alert(), '')
+})
+
+test('opening the picker shows no error unless the free slots fail to load, and changing slot clears the technicians', async () => {
+  const ui = picker([free(slot(0, 'ana', 'ben'), slot(1, 'ana', 'ben'))])
+  await ui.press()
+  assert.equal(ui.alert(), '')
+  ui.pick(0, 'ana', 'ben')
+  ui.choose('Free slot', '2030-01-07|1')
+  assert.equal(ui.shows('Technician'), '')
+  assert.equal(ui.shows('Second'), '')
+  const failed = picker([no('Lookup failed')])
+  await failed.press()
+  assert.equal(failed.alert(), 'Lookup failed')
+})
