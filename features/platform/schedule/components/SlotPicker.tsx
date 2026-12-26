@@ -35,6 +35,20 @@ export function SlotPicker({ visitId, expectedVersion, create, from, near, techs
   const opening = near && near >= plusDays(from, WINDOW) ? plusDays(near, -WINDOW / 2) : from;
   const [first, setFirst] = React.useState(opening);
   const key = React.useRef<{ key: string; body: string } | null>(null);
+  const bookButton = React.useRef<HTMLButtonElement>(null);
+  const returnFocus = React.useRef(false);
+  // Some browsers drop focus from a button once it is disabled. After a refusal, Book gets back the focus it had, unless the dispatcher has moved on.
+  React.useEffect(() => {
+    if (!pending) {
+      if (returnFocus.current && document.activeElement === document.body) bookButton.current?.focus({ preventScroll: true });
+      returnFocus.current = false;
+      return;
+    }
+    const movedOn = () => { returnFocus.current = false; };
+    document.addEventListener('focusin', movedOn);
+    document.addEventListener('pointerdown', movedOn);
+    return () => { document.removeEventListener('focusin', movedOn); document.removeEventListener('pointerdown', movedOn); };
+  }, [pending]);
   const names = new Map(techs.map(t => [t.id, t.name]));
   const order = (id: string) => { const i = techs.findIndex(t => t.id === id); return i < 0 ? techs.length : i; };
   const fmt = (iso: string) => new Intl.DateTimeFormat('en-US', { timeZone: timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
@@ -61,6 +75,7 @@ export function SlotPicker({ visitId, expectedVersion, create, from, near, techs
     if (key.current?.body !== body) key.current = { key: `scheduleVisit:${crypto.randomUUID()}`, body };
     const k = key.current.key;
     setError(''); setDone('');
+    returnFocus.current = Boolean(bookButton.current) && document.activeElement === bookButton.current;
     start(async () => {
       const r = await runCommand('scheduleVisit', { input }, k, paths);
       // Refusals arrive as text without their code. Both a taken slot and a day off mean the free list on screen is out of date.
@@ -106,7 +121,7 @@ export function SlotPicker({ visitId, expectedVersion, create, from, near, techs
           </label>
         </>
       ) : null}
-      <button type="button" onClick={book} disabled={pending} className={cn(pillClass, 'border')}>{pending ? 'Working' : submit}</button>
+      <button ref={bookButton} type="button" onClick={book} disabled={pending} className={cn(pillClass, 'border')}>{pending ? 'Working' : submit}</button>
       {first > from ? <button type="button" onClick={() => load('', [plusDays(first, -WINDOW), from].sort()[1])} disabled={pending} className={cn(pillClass, 'border')}>Earlier dates</button> : null}
       <button type="button" onClick={() => load('', plusDays(first, WINDOW))} disabled={pending} className={cn(pillClass, 'border')}>Later dates</button>
       {/* Closing cannot stop a request already sent, and its reply could open the picker again. */}
