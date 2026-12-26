@@ -9,6 +9,8 @@ import { pillClass } from '../../components/ActionButton';
 
 type Slot = { date: string; slotIndex: number; windowStart: string; windowEnd: string; technicianIds: string[] };
 type Tech = { id: string; name: string };
+/** Refusals that mean this page shows an old copy of the visit; sending the same booking again is refused again. */
+const OUTDATED = /Reload and try again|can no longer be moved/;
 /** Days of free slots shown at a time. */
 const WINDOW = 14;
 const plusDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
@@ -67,6 +69,12 @@ export function SlotPicker({ visitId, expectedVersion, create, from, near, techs
     });
   }
 
+  /** Shows the visit as it is now. The picker closes, so choices made against the old copy are never sent with the new version. */
+  function reload() {
+    setError(''); setSlots(null); setChoice('');
+    start(() => router.refresh());
+  }
+
   if (!slots) return (
     <div className="flex flex-wrap items-center gap-2">
       <button type="button" onClick={() => load('', opening)} disabled={pending} className={cn(pillClass, 'border')}>{pending ? 'Working' : `${submit}…`}</button>
@@ -105,6 +113,7 @@ export function SlotPicker({ visitId, expectedVersion, create, from, near, techs
       <button type="button" onClick={() => setSlots(null)} disabled={pending} className="h-8 px-2 text-sm text-muted-foreground hover:underline disabled:opacity-50 disabled:hover:no-underline">Close</button>
       {!slots.length ? <span className="text-xs text-muted-foreground">{first === from ? `No free slots in the next ${WINDOW} days.` : `No free slots from ${day(first)} to ${day(plusDays(first, WINDOW - 1))}.`}</span> : null}
       {error ? <span role="alert" className="w-full break-words text-xs text-red-600">{error}</span> : null}
+      {OUTDATED.test(error) ? <button type="button" onClick={reload} disabled={pending} className={cn(pillClass, 'border')}>Reload visit</button> : null}
     </div>
   );
 }

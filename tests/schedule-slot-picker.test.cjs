@@ -62,7 +62,7 @@ function picker(reads, bookings = [], props = {}) {
     '../../components/CommandForm': { inputClass: '' }, '../../components/ActionButton': { pillClass: '' },
     '../../actions/commands': {
       runQuery: async (operation, input) => { assert.equal(operation, 'staffVisitSlots'); asked.push(input); assert.ok(reads.length, 'unexpected read of free slots'); return reads.shift() },
-      runCommand: async (operation, { input }, key) => { assert.equal(operation, 'scheduleVisit'); sent.push({ technicianIds: input.technicianIds, slotIndex: input.slotIndex, key }); assert.ok(bookings.length, 'unexpected booking'); return bookings.shift() },
+      runCommand: async (operation, { input }, key) => { assert.equal(operation, 'scheduleVisit'); sent.push({ version: input.expectedVersion, technicianIds: input.technicianIds, slotIndex: input.slotIndex, key }); assert.ok(bookings.length, 'unexpected booking'); return bookings.shift() },
     },
   }
   const out = load('platform/schedule/components/SlotPicker.tsx', ports)
@@ -358,4 +358,42 @@ test('Close waits for other dates to load, and works at once when nothing is run
   await refused.press()
   assert.equal(refused.close(), false)
   assert.equal(refused.sent.length, 1)
+})
+
+test('a visit changed by someone else can be reloaded, and is only booked again by choosing again', async () => {
+  const props = { expectedVersion: 3 }
+  const ui = picker([free(slot(0, 'ana')), free(slot(0, 'ana'), slot(1, 'ana'))], [no(MOVED), { ok: true, data: {} }], props)
+  await ui.press()
+  ui.pick(0, 'ana')
+  await ui.press()
+  assert.equal(ui.alert(), MOVED)
+  assert.deepEqual([ui.sent.length, ui.refreshed()], [1, 0])
+  await ui.press('Reload visit')
+  assert.deepEqual([ui.sent.length, ui.refreshed(), ui.asked.length, ui.alert()], [1, 1, 1, ''])
+  assert.deepEqual(ui.buttons(), ['Book…'])
+  props.expectedVersion = 4
+  await ui.press()
+  assert.equal(ui.shows('Free slot'), '')
+  await ui.press('Book')
+  assert.equal(ui.sent.length, 1)
+  ui.pick(1, 'ana')
+  await ui.press('Book')
+  assert.deepEqual(ui.sent.map(booking => booking.version), [3, 4])
+  assert.notEqual(ui.sent[0].key, ui.sent[1].key)
+})
+
+test('a visit that can no longer be moved can be reloaded; other problems do not offer it', async () => {
+  const offered = async (error, reads = []) => {
+    const ui = picker([free(slot(0, 'ana')), ...reads], [no(error)])
+    await ui.press()
+    assert.ok(!ui.buttons().includes('Reload visit'))
+    ui.pick(0, 'ana')
+    await ui.press()
+    assert.ok(ui.alert())
+    return ui.buttons().includes('Reload visit')
+  }
+  assert.equal(await offered('This visit can no longer be moved.'), true)
+  assert.equal(await offered(TAKEN, [free(slot(0, 'ana'))]), false)
+  assert.equal(await offered(OFF, [free(slot(0, 'ana'))]), false)
+  assert.equal(await offered('Only active field staff can be assigned to a visit.'), false)
 })
