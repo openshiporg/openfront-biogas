@@ -74,6 +74,7 @@ function picker(reads, bookings = []) {
   const settle = async () => { while (running.size) await Promise.all(running) }
   const ui = {
     sent, asked, refreshed: () => refreshed,
+    locked: () => ['Free slot', 'Technician', 'Second'].map(label => Boolean(select(label).props.disabled)),
     /** What a select shows: its value only while that value is still offered. */
     shows: label => { const field = select(label); return field && nodes(field).some(n => n.type === 'option' && n.props.value === field.props.value) ? field.props.value : '' },
     choose: (label, value) => {
@@ -88,6 +89,48 @@ function picker(reads, bookings = []) {
   }
   return ui
 }
+
+test('the submitted slot and crew stay locked until booking succeeds', async () => {
+  let finish
+  const reply = new Promise(resolve => { finish = resolve })
+  const ui = picker([free(slot(0, 'ana', 'ben', 'cy'), slot(1, 'cy'))], [reply])
+  await ui.press()
+  ui.pick(0, 'ana', 'ben')
+  assert.deepEqual(ui.locked(), [false, false, false])
+  const booking = ui.press()
+  assert.deepEqual(ui.locked(), [true, true, true])
+  assert.equal(ui.sent[0].slotIndex, 0)
+  assert.deepEqual(ui.sent[0].technicianIds, ['ana', 'ben'])
+  assert.doesNotMatch(ui.text(), /Booked/)
+  finish({ ok: true, data: {} })
+  await booking
+  assert.match(ui.text(), /Booked/)
+  assert.equal(ui.refreshed(), 1)
+})
+
+test('a refusal keeps choices locked through refresh, then allows a corrected booking', async () => {
+  let refresh
+  const reloading = new Promise(resolve => { refresh = resolve })
+  const ui = picker([free(slot(0, 'ana', 'ben')), reloading], [no(OFF), { ok: true, data: {} }])
+  await ui.press()
+  ui.pick(0, 'ana')
+  const booking = ui.press()
+  await Promise.resolve()
+  assert.equal(ui.asked.length, 2)
+  assert.deepEqual(ui.locked(), [true, true, true])
+  refresh(free(slot(0, 'ben'), slot(1, 'cy')))
+  await booking
+  assert.match(ui.alert(), /off that day/)
+  assert.deepEqual(ui.locked(), [false, false, false])
+  assert.equal(ui.shows('Technician'), '')
+  assert.equal(ui.sent.length, 1)
+  ui.pick(1, 'cy')
+  await ui.press()
+  assert.equal(ui.sent[1].slotIndex, 1)
+  assert.deepEqual(ui.sent[1].technicianIds, ['cy'])
+  assert.notEqual(ui.sent[0].key, ui.sent[1].key)
+  assert.equal(ui.refreshed(), 1)
+})
 
 test('when the slot has just been taken, the reason stays on screen after the free slots reload', async () => {
   const ui = picker([free(slot(0, 'ana'), slot(1, 'ana')), free(slot(1, 'ana'))], [no(TAKEN)])

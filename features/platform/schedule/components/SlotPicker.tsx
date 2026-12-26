@@ -70,7 +70,7 @@ export function SlotPicker({ visitId, expectedVersion, create, from, techs, time
   return (
     <div className="flex flex-wrap items-end gap-2">
       <label className="flex w-full flex-col gap-1 text-xs text-muted-foreground sm:w-72">Free slot
-        <select value={choice} onChange={e => { setChoice(e.target.value); setTech(''); setSecond(''); }} className={inputClass}>
+        <select value={choice} disabled={pending} onChange={e => { setChoice(e.target.value); setTech(''); setSecond(''); }} className={inputClass}>
           <option value="">Pick…</option>
           {slots.map(s => <option key={`${s.date}|${s.slotIndex}`} value={`${s.date}|${s.slotIndex}`}>{day(s.date)} {fmt(s.windowStart)}–{fmt(s.windowEnd)} · {s.technicianIds.length} free</option>)}
         </select>
@@ -78,13 +78,13 @@ export function SlotPicker({ visitId, expectedVersion, create, from, techs, time
       {slot ? (
         <>
           <label className="flex w-full flex-col gap-1 text-xs text-muted-foreground sm:w-48">Technician
-            <select value={tech} onChange={e => setTech(e.target.value)} className={inputClass}>
+            <select value={tech} disabled={pending} onChange={e => setTech(e.target.value)} className={inputClass}>
               <option value="">Pick…</option>
               {[...slot.technicianIds].sort((a, b) => order(a) - order(b)).map(id => <option key={id} value={id}>{names.get(id) ?? id}</option>)}
             </select>
           </label>
           <label className="flex w-full flex-col gap-1 text-xs text-muted-foreground sm:w-48">Second (optional)
-            <select value={second} onChange={e => setSecond(e.target.value)} className={inputClass}>
+            <select value={second} disabled={pending} onChange={e => setSecond(e.target.value)} className={inputClass}>
               <option value="">None</option>
               {slot.technicianIds.filter(id => id !== tech).map(id => <option key={id} value={id}>{names.get(id) ?? id}</option>)}
             </select>
