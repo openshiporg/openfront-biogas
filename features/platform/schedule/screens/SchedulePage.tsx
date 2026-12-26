@@ -3,7 +3,7 @@ import { q, company, viewer, todayIso, plusDays } from '../../lib/server'
 import { label, money } from '../../lib/format'
 import { Page, Row, Section, Status, Meta, Empty } from '../../components/ui'
 import { ActionButton } from '../../components/ActionButton'
-import { CommandForm } from '../../components/CommandForm'
+import { AddDayOff } from '../components/AddDayOff'
 import { SlotPicker } from '../components/SlotPicker'
 
 const VISIT = `id dueAt number type status version scheduledDate slotIndex windowStart windowEnd feeAmount feePaid publicCode
@@ -141,12 +141,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
             </Row>
           ))}
           {!d.technicianTimeOffs.length ? <Meta>No days off this week.</Meta> : null}
-          <CommandForm op="addTechnicianTimeOff" submit="Add day off" paths={['/dashboard/platform/schedule']}
-            fields={[
-              { name: 'technicianId', label: 'Technician', kind: 'select', required: true, width: 'md', options: allTechs.map((t: any) => ({ value: t.id, label: t.name })) },
-              { name: 'date', label: 'Date', kind: 'date', required: true, width: 'md', defaultValue: date },
-              { name: 'reason', label: 'Reason', width: 'md' },
-            ]} />
+          <AddDayOff from={date} to={weekEnd} techs={allTechs} path={PATH} dayHref={`${PATH}?${waitingPage > 1 ? `waiting=${waitingPage}&` : ''}date=`} />
           <Meta>A day off fails if the technician already has visits that day; move them first.</Meta>
         </Section>
       ) : null}

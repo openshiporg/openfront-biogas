@@ -36,7 +36,7 @@ async function board(day, users, more = {}) {
   const Page = load('platform/schedule/screens/SchedulePage.tsx', {
     'react/jsx-runtime': jsx, 'next/link': link, '../../lib/format': format, '../../components/ui': ui,
     '../../components/ActionButton': { ActionButton: ({ vars }) => React.createElement('button', { 'data-cancels': vars.visitId }) },
-    '../../components/CommandForm': { CommandForm: () => null },
+    '../components/AddDayOff': { AddDayOff: () => null },
     '../components/SlotPicker': { SlotPicker: ({ visitId, techs }) => React.createElement('i', { 'data-moves': visitId, 'data-techs': techs.map(t => t.name).join() }) },
     '../../lib/server': {
       q: async () => ({ day, week: day, waiting: [], users, technicianTimeOffs: [], ...more }),
