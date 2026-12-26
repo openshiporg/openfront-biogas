@@ -9,23 +9,41 @@ import { SlotPicker } from '../components/SlotPicker'
 const VISIT = `id dueAt number type status version scheduledDate slotIndex windowStart windowEnd feeAmount feePaid publicCode
   customer { name phone } site { addressLine city } technicians { id name } lead { id number } installation { id number } ticket { id number } system { id number }`
 
+const PATH = '/dashboard/platform/schedule'
+const WAITING_SIZE = 50
+const WAITING = `where: { status: { equals: "requested" }, OR: [{ dueAt: null }, { dueAt: { lte: $due } }] }`
+
 /**
  * P22 the dispatcher's board: one day by technician, a week ahead, the visits waiting for a slot, moves and
  * cancellations, and technician days off. Free slots come from the same rule the storefront books against.
  */
-export default async function SchedulePage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
+export default async function SchedulePage({ searchParams }: { searchParams: Promise<{ date?: string; waiting?: string | string[] }> }) {
   const sp = await searchParams
   const [co, me] = await Promise.all([company(), viewer()])
   const today = todayIso(co.timezone)
   const date = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? '') ? sp.date! : today
   const weekEnd = plusDays(date, 6)
-  const d = await q<any>(`query($d: CalendarDay!, $e: CalendarDay!, $w: CalendarDay!, $due: DateTime!) {
+  const read = (page: number) => q<any>(`query($d: CalendarDay!, $e: CalendarDay!, $w: CalendarDay!, $due: DateTime!, $skip: Int!) {
     day: visits(where: { scheduledDate: { gte: $d, lt: $e }, status: { notIn: ["cancelled"] } }, orderBy: [{ slotIndex: asc }]) { ${VISIT} }
     week: visits(where: { scheduledDate: { gte: $d, lte: $w }, status: { notIn: ["cancelled"] } }, orderBy: [{ scheduledDate: asc }]) { id scheduledDate }
-    waiting: visits(where: { status: { equals: "requested" }, OR: [{ dueAt: null }, { dueAt: { lte: $due } }] }, orderBy: [{ dueAt: asc }], take: 50) { ${VISIT} branch { id } }
+    waiting: visits(${WAITING}, orderBy: [{ dueAt: asc }, { id: asc }], take: ${WAITING_SIZE}, skip: $skip) { ${VISIT} branch { id } }
+    waitingCount: visitsCount(${WAITING})
     users(where: { isActive: { equals: true }, role: { canDoFieldWork: { equals: true } } }, orderBy: [{ name: asc }]) { id name branch { name } role { canManageSettings } }
     technicianTimeOffs(where: { date: { gte: $d, lte: $w } }, orderBy: [{ date: asc }]) { id date reason technician { id name } }
-  }`, { d: date, e: plusDays(date, 1), w: weekEnd, due: `${plusDays(today, 30)}T23:59:59.000Z` })
+  }`, { d: date, e: plusDays(date, 1), w: weekEnd, due: `${plusDays(today, 30)}T23:59:59.000Z`, skip: (page - 1) * WAITING_SIZE })
+  let waitingPage = typeof sp.waiting === 'string' && /^[1-9]\d{0,6}$/.test(sp.waiting) ? Number(sp.waiting) : 1
+  let d = await read(waitingPage)
+  // Booking the last visit on the last page leaves that page empty; show the new last page.
+  const lastWaitingPage = Math.max(1, Math.ceil(d.waitingCount / WAITING_SIZE))
+  if (waitingPage > lastWaitingPage) { waitingPage = lastWaitingPage; d = await read(waitingPage) }
+  const firstWaiting = (waitingPage - 1) * WAITING_SIZE
+  // The waiting list is the same whichever day is shown, so changing day stays on the same page of it.
+  const href = (day: string, page = waitingPage) => {
+    const search = new URLSearchParams()
+    if (day !== today) search.set('date', day)
+    if (page > 1) search.set('waiting', String(page))
+    return search.size ? `${PATH}?${search}` : PATH
+  }
   const techs = d.users.filter((u: any) => !u.role?.canManageSettings).map((u: any) => ({ id: u.id, name: u.name }))
   // Crews first, the owner last: the pickers list technicians in this order.
   const allTechs = [...techs, ...d.users.filter((u: any) => u.role?.canManageSettings).map((u: any) => ({ id: u.id, name: u.name }))]
@@ -66,19 +84,26 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   return (
     <Page title="Schedule">
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <Link href={`/dashboard/platform/schedule?date=${plusDays(date, -1)}`} className="rounded-md border px-2 py-1">←</Link>
+        <Link href={href(plusDays(date, -1))} className="rounded-md border px-2 py-1">←</Link>
         {Array.from({ length: 7 }, (_, i) => plusDays(date, i)).map(x => (
-          <Link key={x} href={`/dashboard/platform/schedule?date=${x}`} className={x === date ? 'rounded-md bg-muted px-2 py-1 font-medium' : 'rounded-md px-2 py-1 text-muted-foreground hover:underline'}>
+          <Link key={x} href={href(x)} className={x === date ? 'rounded-md bg-muted px-2 py-1 font-medium' : 'rounded-md px-2 py-1 text-muted-foreground hover:underline'}>
             {dayName(x)}{perDay.get(x) ? ` · ${perDay.get(x)}` : ''}
           </Link>
         ))}
-        <Link href={`/dashboard/platform/schedule?date=${plusDays(date, 7)}`} className="rounded-md border px-2 py-1">→</Link>
-        {date !== today ? <Link href="/dashboard/platform/schedule" className="text-muted-foreground underline">Today</Link> : null}
+        <Link href={href(plusDays(date, 7))} className="rounded-md border px-2 py-1">→</Link>
+        {date !== today ? <Link href={href(today)} className="text-muted-foreground underline">Today</Link> : null}
       </div>
 
       {d.waiting.length ? (
-        <Section title={`Waiting for a slot (due within 30 days) · ${d.waiting.length}`}>
+        <Section title={`Waiting for a slot (due within 30 days) · ${d.waitingCount}`}>
           {d.waiting.map((v: any) => visitRow(v))}
+          {d.waitingCount > WAITING_SIZE ? (
+            <nav aria-label="Waiting visit pages" className="flex items-center gap-3 text-sm">
+              {waitingPage > 1 ? <Link className="underline" href={href(date, waitingPage - 1)}>Previous</Link> : null}
+              <span>{firstWaiting + 1}–{firstWaiting + d.waiting.length} of {d.waitingCount}</span>
+              {firstWaiting + d.waiting.length < d.waitingCount ? <Link className="underline" href={href(date, waitingPage + 1)}>Next</Link> : null}
+            </nav>
+          ) : null}
         </Section>
       ) : null}
 
