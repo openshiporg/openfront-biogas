@@ -87,8 +87,9 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     <Page title="Schedule">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <Link href={href(plusDays(date, -1))} className="rounded-md border px-2 py-1">←</Link>
+        {/* "page", not "date": the open day is often not today, and "current date" would sound as if it were. */}
         {Array.from({ length: 7 }, (_, i) => plusDays(date, i)).map(x => (
-          <Link key={x} href={href(x)} className={x === date ? 'rounded-md bg-muted px-2 py-1 font-medium' : 'rounded-md px-2 py-1 text-muted-foreground hover:underline'}>
+          <Link key={x} href={href(x)} aria-current={x === date ? 'page' : undefined} className={x === date ? 'rounded-md bg-muted px-2 py-1 font-medium' : 'rounded-md px-2 py-1 text-muted-foreground hover:underline'}>
             {dayName(x)}{perDay.get(x) ? ` · ${perDay.get(x)}` : ''}
           </Link>
         ))}
