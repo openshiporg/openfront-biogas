@@ -36,6 +36,8 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   for (const v of d.week) { const k = String(v.scheduledDate).slice(0, 10); perDay.set(k, (perDay.get(k) ?? 0) + 1) }
   const off = new Set(d.technicianTimeOffs.filter((t: any) => String(t.date).slice(0, 10) === date).map((t: any) => t.technician.id))
   const forTech = (id: string) => d.day.filter((v: any) => v.technicians.some((t: any) => t.id === id))
+  // Visits with no column on the board: held by the owner or by someone no longer active in the field, or by nobody.
+  const elsewhere = d.day.filter((v: any) => v.technicians.length && !v.technicians.some((t: any) => techs.some((x: any) => x.id === t.id)))
   const unassigned = d.day.filter((v: any) => !v.technicians.length)
 
   const visitRow = (v: any, move = true) => (
@@ -50,7 +52,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
         {v.number}{v.status === 'requested' && v.dueAt ? ` · due ${dayName(String(v.dueAt).slice(0, 10))}` : ''} · {[v.site?.addressLine, v.site?.city].filter(Boolean).join(', ')}
         {v.lead ? ` · ${v.lead.number}` : ''}{v.installation ? ` · ${v.installation.number}` : ''}{v.ticket ? ` · ${v.ticket.number}` : ''}{v.system ? ` · ${v.system.number}` : ''}
         {v.feeAmount ? ` · fee ${money(v.feeAmount, co.currencyCode)}${v.feePaid ? ' paid' : ' unpaid'}` : ''}
-        {v.technicians.length > 1 ? ` · with ${v.technicians.map((t: any) => t.name).join(', ')}` : ''}
+        {v.technicians.length > 1 || elsewhere.includes(v) ? ` · with ${v.technicians.map((t: any) => t.name).join(', ')}` : ''}
       </Meta>
       {canManage && move && ['requested', 'scheduled', 'rescheduled'].includes(v.status) ? (
         <div className="flex flex-wrap items-start gap-2">
@@ -93,8 +95,15 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
             </div>
           ))}
         </div>
-        {d.day.filter((v: any) => v.technicians.length && !v.technicians.some((t: any) => techs.some((x: any) => x.id === t.id))).map((v: any) => visitRow(v))}
-        {unassigned.map((v: any) => visitRow(v))}
+        {[{ title: 'Other assignees', visits: elsewhere }, { title: 'No technician', visits: unassigned }].filter(g => g.visits.length).map(g => (
+          <div key={g.title} className="rounded-lg border p-3">
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="font-medium">{g.title}</span>
+              <Meta>{`${g.visits.length} visit(s)`}</Meta>
+            </div>
+            {g.visits.map((v: any) => visitRow(v))}
+          </div>
+        ))}
         {!d.day.length ? <Empty>No visits on this day.</Empty> : null}
       </Section>
 
