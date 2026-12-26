@@ -45,7 +45,7 @@ const free = (...slots) => ({ ok: true, data: slots })
 const no = error => ({ ok: false, error })
 
 /** `reads` answers each request for free slots in turn, `bookings` each attempt to book. */
-function picker(reads, bookings = []) {
+function picker(reads, bookings = [], props = {}) {
   const cells = [], running = new Set(), sent = [], asked = []
   let index = 0, refreshed = 0
   const React = {
@@ -68,7 +68,7 @@ function picker(reads, bookings = []) {
   const out = load('platform/schedule/components/SlotPicker.tsx', ports)
   const view = () => {
     index = 0
-    return nodes(out.SlotPicker({ visitId: 'visit', expectedVersion: 3, from: '2030-01-06', techs: [{ id: 'ana', name: 'Ana' }, { id: 'ben', name: 'Ben' }, { id: 'cy', name: 'Cy' }], timezone: 'UTC', paths: [] }))
+    return nodes(out.SlotPicker({ visitId: 'visit', expectedVersion: 3, from: '2030-01-06', techs: [{ id: 'ana', name: 'Ana' }, { id: 'ben', name: 'Ben' }, { id: 'cy', name: 'Cy' }], timezone: 'UTC', paths: [], ...props }))
   }
   const select = label => { const field = view().find(n => n.type === 'label' && text(n).startsWith(label)); return field && nodes(field).find(n => n.type === 'select') }
   const settle = async () => { while (running.size) await Promise.all(running) }
@@ -83,7 +83,8 @@ function picker(reads, bookings = []) {
       field.props.onChange({ target: { value } })
     },
     pick: (slotIndex, technician, second) => { ui.choose('Free slot', `2030-01-07|${slotIndex}`); ui.choose('Technician', technician); if (second) ui.choose('Second', second) },
-    press: async () => { view().find(n => n.type === 'button' && text(n).startsWith('Book')).props.onClick({ type: 'click' }); await settle() },
+    press: async (label = 'Book') => { view().find(n => n.type === 'button' && text(n).startsWith(label)).props.onClick({ type: 'click' }); await settle() },
+    buttons: () => view().filter(n => n.type === 'button').map(text),
     alert: () => view().filter(n => n.props.role === 'alert').map(text).join(' | '),
     text: () => { index = 0; return view().filter(n => n.type === 'span').map(text).join(' | ') },
   }
@@ -251,4 +252,55 @@ test('opening the picker shows no error unless the free slots fail to load, and 
   const failed = picker([no('Lookup failed')])
   await failed.press()
   assert.equal(failed.alert(), 'Lookup failed')
+})
+
+const starts = ui => ui.asked.map(request => `${request.from}+${request.days}`)
+
+test('later and earlier dates page two weeks at a time and never go before today', async () => {
+  const ui = picker([free(slot(0, 'ana')), free(), free(slot(0, 'ana'))])
+  await ui.press()
+  assert.ok(!ui.buttons().includes('Earlier dates'))
+  ui.pick(0, 'ana')
+  await ui.press('Later')
+  assert.equal(ui.shows('Free slot'), '')
+  assert.match(ui.text(), /No free slots from Sun, Jan 20 to Sat, Feb 2/)
+  await ui.press('Earlier')
+  assert.deepEqual(starts(ui), ['2030-01-06+14', '2030-01-20+14', '2030-01-06+14'])
+  assert.equal(ui.shows('Free slot'), '')
+  assert.ok(!ui.buttons().includes('Earlier dates'))
+  assert.equal(ui.sent.length, 0)
+})
+
+test('a visit booked beyond the first two weeks opens around its own date', async () => {
+  for (const [near, expected] of [['2030-03-10', '2030-03-03'], ['2030-01-20', '2030-01-13'], ['2030-01-19', '2030-01-06'], ['2029-12-01', '2030-01-06'], [null, '2030-01-06']]) {
+    const ui = picker([free()], [], { near })
+    await ui.press()
+    assert.deepEqual(starts(ui), [`${expected}+14`], String(near))
+  }
+  const ui = picker([free(), free()], [], { near: '2030-01-20' })
+  await ui.press()
+  await ui.press('Earlier')
+  assert.equal(ui.asked[1].from, '2030-01-06')
+})
+
+test('when later dates fail to load, the dates and choice on screen stay and it can be tried again', async () => {
+  const ui = picker([free(slot(0, 'ana')), no('Lookup failed'), free(slot(1, 'ana'))])
+  await ui.press()
+  ui.pick(0, 'ana')
+  await ui.press('Later')
+  assert.equal(ui.alert(), 'Lookup failed')
+  assert.equal(ui.shows('Technician'), 'ana')
+  await ui.press('Later')
+  assert.equal(ui.alert(), '')
+  assert.deepEqual(starts(ui), ['2030-01-06+14', '2030-01-20+14', '2030-01-20+14'])
+})
+
+test('a refused booking on later dates reloads those same dates', async () => {
+  const ui = picker([free(), free(slot(0, 'ana')), free(slot(1, 'ana'))], [no(TAKEN)])
+  await ui.press()
+  await ui.press('Later')
+  ui.pick(0, 'ana')
+  await ui.press()
+  assert.match(ui.alert(), /That slot was just taken/)
+  assert.deepEqual(starts(ui).slice(1), ['2030-01-20+14', '2030-01-20+14'])
 })

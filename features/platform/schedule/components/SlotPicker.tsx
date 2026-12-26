@@ -9,14 +9,18 @@ import { pillClass } from '../../components/ActionButton';
 
 type Slot = { date: string; slotIndex: number; windowStart: string; windowEnd: string; technicianIds: string[] };
 type Tech = { id: string; name: string };
+/** Days of free slots shown at a time. */
+const WINDOW = 14;
+const plusDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
 /**
  * Book or move a visit into a free slot. Free slots come from staffVisitSlots (a slot is free for a technician when
  * they have no visit in it and are not off that day); booking takes the slot under a unique key, so two dispatchers
- * cannot give one technician the same slot.
+ * cannot give one technician the same slot. Slots show two weeks at a time, never before `from`; a visit already
+ * booked (`near`) beyond the first two weeks opens around its own date.
  */
-export function SlotPicker({ visitId, expectedVersion, create, from, techs, timezone, branchId, submit = 'Book', paths }: {
-  visitId?: string; expectedVersion?: number; create?: Record<string, unknown>; from: string; techs: Tech[]; timezone: string; branchId?: string | null; submit?: string; paths: string[];
+export function SlotPicker({ visitId, expectedVersion, create, from, near, techs, timezone, branchId, submit = 'Book', paths }: {
+  visitId?: string; expectedVersion?: number; create?: Record<string, unknown>; from: string; near?: string | null; techs: Tech[]; timezone: string; branchId?: string | null; submit?: string; paths: string[];
 }) {
   const router = useRouter();
   const [slots, setSlots] = React.useState<Slot[] | null>(null);
@@ -26,18 +30,21 @@ export function SlotPicker({ visitId, expectedVersion, create, from, techs, time
   const [error, setError] = React.useState('');
   const [done, setDone] = React.useState('');
   const [pending, start] = React.useTransition();
+  const opening = near && near >= plusDays(from, WINDOW) ? plusDays(near, -WINDOW / 2) : from;
+  const [first, setFirst] = React.useState(opening);
   const key = React.useRef<{ key: string; body: string } | null>(null);
   const names = new Map(techs.map(t => [t.id, t.name]));
   const order = (id: string) => { const i = techs.findIndex(t => t.id === id); return i < 0 ? techs.length : i; };
   const fmt = (iso: string) => new Intl.DateTimeFormat('en-US', { timeZone: timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
   const day = (d: string) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(`${d}T00:00:00Z`));
 
-  function load(reason = '') {
+  function load(reason = '', next = first) {
     setError(reason);
     start(async () => {
-      const r = await runQuery('staffVisitSlots', { from, days: 14, ...(branchId ? { branchId } : {}) });
+      const r = await runQuery('staffVisitSlots', { from: next, days: WINDOW, ...(branchId ? { branchId } : {}) });
       if (!r.ok) { setError(reason ? `${reason} Free slots could not be refreshed: ${r.error}` : r.error); return; }
       setSlots(((r.data as Slot[]) ?? []).filter(s => s.technicianIds.length));
+      if (next !== first) { setFirst(next); setChoice(''); setTech(''); setSecond(''); }
     });
   }
 
@@ -62,7 +69,7 @@ export function SlotPicker({ visitId, expectedVersion, create, from, techs, time
 
   if (!slots) return (
     <div className="flex flex-wrap items-center gap-2">
-      <button type="button" onClick={() => load()} disabled={pending} className={cn(pillClass, 'border')}>{pending ? 'Working' : `${submit}…`}</button>
+      <button type="button" onClick={() => load('', opening)} disabled={pending} className={cn(pillClass, 'border')}>{pending ? 'Working' : `${submit}…`}</button>
       {error ? <span role="alert" className="text-xs text-red-600">{error}</span> : null}
       {done ? <span className="text-xs text-emerald-600">{done}</span> : null}
     </div>
@@ -92,8 +99,10 @@ export function SlotPicker({ visitId, expectedVersion, create, from, techs, time
         </>
       ) : null}
       <button type="button" onClick={book} disabled={pending} className={cn(pillClass, 'border')}>{pending ? 'Working' : submit}</button>
+      {first > from ? <button type="button" onClick={() => load('', [plusDays(first, -WINDOW), from].sort()[1])} disabled={pending} className={cn(pillClass, 'border')}>Earlier dates</button> : null}
+      <button type="button" onClick={() => load('', plusDays(first, WINDOW))} disabled={pending} className={cn(pillClass, 'border')}>Later dates</button>
       <button type="button" onClick={() => setSlots(null)} className="h-8 px-2 text-sm text-muted-foreground hover:underline">Close</button>
-      {!slots.length ? <span className="text-xs text-muted-foreground">No free slots in the next 14 days.</span> : null}
+      {!slots.length ? <span className="text-xs text-muted-foreground">{first === from ? `No free slots in the next ${WINDOW} days.` : `No free slots from ${day(first)} to ${day(plusDays(first, WINDOW - 1))}.`}</span> : null}
       {error ? <span role="alert" className="w-full break-words text-xs text-red-600">{error}</span> : null}
     </div>
   );

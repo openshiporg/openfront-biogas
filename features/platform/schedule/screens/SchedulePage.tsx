@@ -54,7 +54,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       </Meta>
       {canManage && move && ['requested', 'scheduled', 'rescheduled'].includes(v.status) ? (
         <div className="flex flex-wrap items-start gap-2">
-          <SlotPicker visitId={v.id} expectedVersion={v.version} from={today} techs={allTechs} timezone={co.timezone} branchId={v.branch?.id} submit={v.status === 'requested' ? 'Book' : 'Move'} paths={['/dashboard/platform/schedule']} />
+          <SlotPicker visitId={v.id} expectedVersion={v.version} from={today} near={v.scheduledDate ? String(v.scheduledDate).slice(0, 10) : null} techs={allTechs} timezone={co.timezone} branchId={v.branch?.id} submit={v.status === 'requested' ? 'Book' : 'Move'} paths={['/dashboard/platform/schedule']} />
           <ActionButton op="cancelVisit" vars={{ visitId: v.id, expectedVersion: v.version }} ask="Why is this visit cancelled? The customer sees this." paths={['/dashboard/platform/schedule']} className="border">Cancel visit</ActionButton>
         </div>
       ) : null}
