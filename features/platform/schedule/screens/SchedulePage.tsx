@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { q, company, viewer, todayIso, plusDays } from '../../lib/server'
-import { label, money } from '../../lib/format'
+import { label, money, when } from '../../lib/format'
 import { Page, Row, Section, Status, Meta, Empty } from '../../components/ui'
 import { ActionButton } from '../../components/ActionButton'
 import { AddDayOff } from '../components/AddDayOff'
@@ -50,6 +50,8 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   const canManage = me.can('canManageVisits')
   const fmt = (iso: string) => new Intl.DateTimeFormat('en-US', { timeZone: co.timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(iso))
   const dayName = (x: string) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(`${x}T00:00:00Z`))
+  // As on Systems: the due date with its year in the company's time zone, and late once that day has passed.
+  const dueText = (at: string) => `due ${when(at, co.timezone, 'date')}${todayIso(co.timezone, new Date(at)) < today ? ' · late' : ''}`
   const perDay = new Map<string, number>()
   for (const v of d.week) { const k = String(v.scheduledDate).slice(0, 10); perDay.set(k, (perDay.get(k) ?? 0) + 1) }
   const off = new Set(d.technicianTimeOffs.filter((t: any) => String(t.date).slice(0, 10) === date).map((t: any) => t.technician.id))
@@ -67,7 +69,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
         <Status value={v.status} />
       </div>
       <Meta>
-        {v.number}{v.status === 'requested' && v.dueAt ? ` · due ${dayName(String(v.dueAt).slice(0, 10))}` : ''} · {[v.site?.addressLine, v.site?.city].filter(Boolean).join(', ')}
+        {v.number}{v.status === 'requested' && v.dueAt ? ` · ${dueText(v.dueAt)}` : ''} · {[v.site?.addressLine, v.site?.city].filter(Boolean).join(', ')}
         {v.lead ? ` · ${v.lead.number}` : ''}{v.installation ? ` · ${v.installation.number}` : ''}{v.ticket ? ` · ${v.ticket.number}` : ''}{v.system ? ` · ${v.system.number}` : ''}
         {v.feeAmount ? ` · fee ${money(v.feeAmount, co.currencyCode)}${v.feePaid ? ' paid' : ' unpaid'}` : ''}
         {v.technicians.length > 1 || elsewhere.includes(v) ? ` · with ${v.technicians.map((t: any) => t.name).join(', ')}` : ''}
