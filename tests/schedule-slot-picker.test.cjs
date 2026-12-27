@@ -204,7 +204,7 @@ test('a lead technician who is no longer free must be chosen again before anythi
   assert.equal(ui.shows('Technician'), '')
   await ui.press()
   assert.equal(ui.sent.length, 1)
-  assert.match(ui.alert(), /Pick a slot and a technician/)
+  assert.equal(ui.alert(), 'Pick a technician.')
   ui.choose('Technician', 'ben')
   await ui.press()
   assert.deepEqual(ui.sent[1].technicianIds, ['ben'])
@@ -973,4 +973,37 @@ test('"Booked" is gone while the slots load and if they fail to, and the next re
   await ui.press()
   assert.match(ui.text(), /Booked/)
   assert.equal(ui.sent.length, 2)
+})
+
+test('pressing Book with something missing names it and goes to that field, every time, and sends nothing', async () => {
+  const ui = picker([free(slot(0, 'ana'))], [{ ok: true, data: {} }])
+  await key(ui, 'Book…')
+  for (let press = 0; press < 2; press++) {
+    await key(ui, 'Book')
+    assert.deepEqual([ui.alert(), ui.focused()], ['Pick a slot and a technician.', 'Free slot'])
+  }
+  ui.choose('Free slot', '2030-01-07|0')
+  for (let press = 0; press < 2; press++) {
+    await key(ui, 'Book')
+    assert.deepEqual([ui.alert(), ui.focused()], ['Pick a technician.', 'Technician'])
+  }
+  assert.equal(ui.sent.length, 0)
+  ui.choose('Technician', 'ana')
+  assert.equal(ui.alert(), '')
+  await key(ui, 'Book')
+  assert.equal(ui.sent.length, 1)
+  assert.match(ui.text(), /Booked/)
+})
+
+test('a missing technician does not hide that the visit was changed, and a server refusal still returns to Book', async () => {
+  const ui = picker([free(slot(0, 'ana'), slot(1, 'ana'))], [no(MOVED)])
+  await key(ui, 'Book…')
+  ui.pick(0, 'ana')
+  await key(ui, 'Book')
+  assert.deepEqual([ui.alert(), ui.focused()], [MOVED, 'Book'])
+  ui.choose('Free slot', '2030-01-07|1')
+  await key(ui, 'Book')
+  assert.deepEqual([ui.alert(), ui.focused()], [`Pick a technician. ${MOVED}`, 'Technician'])
+  assert.ok(ui.buttons().includes('Reload visit'))
+  assert.equal(ui.sent.length, 1)
 })

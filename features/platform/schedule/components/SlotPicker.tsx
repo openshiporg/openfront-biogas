@@ -56,6 +56,7 @@ export function SlotPicker({ visitId, visit, expectedVersion, create, from, near
   const root = React.useRef<HTMLDivElement>(null);
   const openButton = React.useRef<HTMLButtonElement>(null);
   const slotField = React.useRef<HTMLSelectElement>(null);
+  const techField = React.useRef<HTMLSelectElement>(null);
   const held = React.useRef<HTMLElement | null>(null);
   const isOpen = slots !== null;
   /** Remembers the picker's focused control before its buttons are switched off or replaced. */
@@ -99,7 +100,8 @@ export function SlotPicker({ visitId, visit, expectedVersion, create, from, near
   const second = secondChoice !== tech && slot?.technicianIds.includes(secondChoice) ? secondChoice : '';
   const leftOff = slot && pickedSecond && pickedSecond !== second && pickedSecond !== tech ? pickedSecond : '';
   function book() {
-    if (!slot || !tech) { setRefusal('Pick a slot and a technician.'); return; }
+    // Pressing again changes no text on screen, so each press also goes to the empty field.
+    if (!slot || !tech) { setRefusal(slot ? 'Pick a technician.' : 'Pick a slot and a technician.'); (slot ? techField : slotField).current?.focus(); return; }
     const input = { ...(visitId ? { visitId, expectedVersion } : create), date: slot.date, slotIndex: slot.slotIndex, technicianIds: [tech, ...(second && second !== tech ? [second] : [])] };
     const body = JSON.stringify(input);
     // The page changed under an unconfirmed booking, so this would no longer be the same request.
@@ -150,7 +152,7 @@ export function SlotPicker({ visitId, visit, expectedVersion, create, from, near
       {slot ? (
         <>
           <label className="flex w-full flex-col gap-1 text-xs text-muted-foreground sm:w-48">Technician
-            <select value={tech} disabled={locked} onChange={e => { setRefusal(''); setTech(e.target.value); }} className={inputClass}>
+            <select ref={techField} value={tech} disabled={locked} onChange={e => { setRefusal(''); setTech(e.target.value); }} className={inputClass}>
               <option value="">Pick…</option>
               {[...slot.technicianIds].sort((a, b) => order(a) - order(b)).map(id => <option key={id} value={id}>{names.get(id) ?? id}</option>)}
             </select>
