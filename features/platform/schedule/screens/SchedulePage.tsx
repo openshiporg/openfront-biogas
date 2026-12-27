@@ -45,9 +45,13 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
     if (page > 1) search.set('waiting', String(page))
     return search.size ? `${PATH}?${search}` : PATH
   }
-  const techs = d.users.filter((u: any) => !u.role?.canManageSettings).map((u: any) => ({ id: u.id, name: u.name }))
+  // Two people with one name are told apart by their branch, wherever the board names them. Anyone else keeps their plain name.
+  const plain = (name: string) => name.trim().toLowerCase()
+  const techNames = new Map<string, string>(d.users.map((u: any) => [u.id, u.branch?.name && d.users.some((x: any) => x.id !== u.id && plain(x.name) === plain(u.name)) ? `${u.name} (${u.branch.name})` : u.name]))
+  const nameOf = (t: any) => techNames.get(t.id) ?? t.name
+  const techs = d.users.filter((u: any) => !u.role?.canManageSettings).map((u: any) => ({ id: u.id, name: techNames.get(u.id)! }))
   // Crews first, the owner last: the pickers list technicians in this order.
-  const allTechs = [...techs, ...d.users.filter((u: any) => u.role?.canManageSettings).map((u: any) => ({ id: u.id, name: u.name }))]
+  const allTechs = [...techs, ...d.users.filter((u: any) => u.role?.canManageSettings).map((u: any) => ({ id: u.id, name: techNames.get(u.id)! }))]
   const canManage = me.can('canManageVisits')
   const fmt = (iso: string) => new Intl.DateTimeFormat('en-US', { timeZone: co.timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(iso))
   const dayName = (x: string) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(`${x}T00:00:00Z`))
@@ -75,7 +79,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
         {v.number}{v.status === 'requested' && v.dueAt ? ` · ${dueText(v.dueAt)}` : ''} · {[v.site?.addressLine, v.site?.city].filter(Boolean).join(', ')}
         {v.lead ? ` · ${v.lead.number}` : ''}{v.installation ? ` · ${v.installation.number}` : ''}{v.ticket ? ` · ${v.ticket.number}` : ''}{v.system ? ` · ${v.system.number}` : ''}
         {v.feeAmount ? ` · fee ${money(v.feeAmount, co.currencyCode)}${v.feePaid ? ' paid' : ' unpaid'}` : ''}
-        {v.technicians.length > 1 || elsewhere.includes(v) ? ` · with ${v.technicians.map((t: any) => t.name).join(', ')}` : ''}
+        {v.technicians.length > 1 || elsewhere.includes(v) ? ` · with ${v.technicians.map(nameOf).join(', ')}` : ''}
       </Meta>
       {canManage && move && ['requested', 'scheduled', 'rescheduled'].includes(v.status) ? (
         <div className="flex flex-wrap items-start gap-2">
@@ -145,7 +149,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
         <Section title="Days off">
           {d.technicianTimeOffs.map((t: any) => (
             <Row key={t.id}>
-              <span>{t.technician.name} · {dayName(String(t.date).slice(0, 10))}</span><Meta>{t.reason ?? ''}</Meta>
+              <span>{nameOf(t.technician)} · {dayName(String(t.date).slice(0, 10))}</span><Meta>{t.reason ?? ''}</Meta>
               <ActionButton op="removeTechnicianTimeOff" vars={{ id: t.id }} paths={['/dashboard/platform/schedule']}>Remove</ActionButton>
             </Row>
           ))}
