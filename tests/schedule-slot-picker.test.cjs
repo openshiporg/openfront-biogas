@@ -55,8 +55,8 @@ function picker(reads, bookings = [], props = {}) {
   const body = {}, listeners = new Set(), moved = type => { for (const entry of [...listeners]) if (entry.type === type) entry.run() }
   const page = { body, activeElement: body, addEventListener: (type, run) => listeners.add({ type, run }), removeEventListener: (type, run) => { for (const entry of listeners) if (entry.type === type && entry.run === run) listeners.delete(entry) } }
   const focus = element => { page.activeElement = element; moved('focusin') }
-  const bookElement = { focus: () => focus(bookElement) }
-  let bookRef
+  // Each control on screen by name; a control that goes away and comes back is a new element, and a disabled one cannot take focus.
+  const controls = new Map(), refs = new Set()
   const React = {
     useState(initial) {
       const cell = cells[index++] ??= { value: initial }
@@ -79,12 +79,22 @@ function picker(reads, bookings = [], props = {}) {
   const view = () => {
     index = 0; effects = []
     const tree = nodes(out.SlotPicker({ visitId: 'visit', expectedVersion: 3, from: '2030-01-06', techs: [{ id: 'ana', name: 'Ana' }, { id: 'ben', name: 'Ben' }, { id: 'cy', name: 'Cy' }], timezone: 'UTC', paths: [], ...props }))
-    const book = tree.find(n => n.type === 'button' && n.props.ref)
-    // As React does, the ref is cleared when the button goes away.
-    if (bookRef) bookRef.current = null
-    bookRef = book?.props.ref
-    if (bookRef) bookRef.current = bookElement
-    if (page.activeElement === bookElement && (!book || book.props.disabled)) page.activeElement = body
+    const buttons = tree.filter(n => n.type === 'button'), open = tree.some(n => n.type === 'select')
+    const shown = new Map([
+      ...tree.filter(n => n.type === 'label').map(n => [text(n.props.children[0] ?? n), nodes(n).find(field => field.type === 'select')]),
+      ...buttons.map((n, i) => [i ? text(n).split(':')[0] : open ? 'Book' : 'Book…', n]),
+    ])
+    for (const name of controls.keys()) if (!shown.has(name)) controls.delete(name)
+    for (const [name, n] of shown) {
+      const element = controls.get(name) ?? { focus() { if (controls.get(name) === element && !element.disabled) focus(element) } }
+      element.disabled = Boolean(n.props.disabled)
+      controls.set(name, element)
+    }
+    // As React does, refs are cleared when their element goes away.
+    for (const ref of refs) ref.current = null
+    refs.clear()
+    for (const n of tree) if (n.props.ref) { refs.add(n.props.ref); n.props.ref.current = [...shown].map(([name, node]) => node === n && controls.get(name)).find(Boolean) ?? { contains: element => [...controls.values()].includes(element) } }
+    if (page.activeElement.focus && (page.activeElement.disabled || ![...controls.values()].includes(page.activeElement))) page.activeElement = body
     effects.forEach(run => run())
     return tree
   }
@@ -104,9 +114,9 @@ function picker(reads, bookings = [], props = {}) {
     press: async (label = 'Book') => { view().find(n => n.type === 'button' && text(n).startsWith(label)).props.onClick({ type: 'click' }); await settle() },
     /** Clicks Close as a browser would: a disabled button does nothing. Returns whether the picker is still open. */
     close: () => { const button = view().find(n => n.type === 'button' && text(n) === 'Close'); if (!button.props.disabled) button.props.onClick(); return ui.buttons().includes('Close') },
-    focusBook: () => bookElement.focus(), focusElsewhere: () => focus({}), clickBlankPage: () => { page.activeElement = body; moved('pointerdown') }, visitElsewhere: () => { focus({}); page.activeElement = body },
+    focusBook: () => ui.focus('Book'), focus: name => { view(); controls.get(name).focus() }, focusElsewhere: () => focus({}), clickBlankPage: () => { page.activeElement = body; moved('pointerdown') }, visitElsewhere: () => { focus({}); page.activeElement = body },
     /** Where focus is once the page has settled. */
-    focused: () => { view(); return page.activeElement === bookElement ? 'Book' : page.activeElement === body ? 'page' : 'elsewhere' },
+    focused: () => { view(); return page.activeElement === body ? 'page' : [...controls].find(([, element]) => element === page.activeElement)?.[0] ?? 'elsewhere' },
     listening: () => listeners.size,
     off: () => view().filter(n => n.type === 'button' && n.props.disabled).map(text),
     buttons: () => view().filter(n => n.type === 'button').map(text),
@@ -481,7 +491,7 @@ test('focus that moved on before the page first showed the wait is left alone to
   assert.equal(ui.focused(), 'elsewhere')
 })
 
-test('Book is not given focus it never had, or focus for anything but a refused booking', async () => {
+test('Book is not given focus it never had, and a finished booking leaves focus on the button that opened the picker', async () => {
   const [reply, refuse] = later(), [dates, loaded] = later()
   const ui = picker([free(slot(0, 'ana')), dates], [reply])
   await ui.press()
@@ -499,7 +509,7 @@ test('Book is not given focus it never had, or focus for anything but a refused 
   assert.equal(ui.focused(), 'page', 'other dates')
   const { ui: booked, answer } = await sendFromKeyboard()
   await answer({ ok: true, data: {} })
-  assert.equal(booked.focused(), 'page', 'booked')
+  assert.equal(booked.focused(), 'Book…', 'booked')
   assert.match(booked.text(), /Booked/)
   assert.equal(booked.listening(), 0)
 })
@@ -766,4 +776,75 @@ test('with a visit named, every button says which visit it is for, while waiting
   await ui.press()
   assert.equal(named(ui).at(-1), 'Reload visit')
   assert.equal(ui.sent[0].key, ui.sent[1].key, 'the name is not part of the request')
+})
+
+/** Presses a control from the keyboard: it has focus first, and loses it if it is switched off or goes away. */
+const key = (ui, name) => { ui.focus(name); const done = ui.press(name); ui.buttons(); return done } // the page shows the wait first
+
+test('opening lands on Free slot once the slots arrive, however long that takes, and closing returns to the opener', async () => {
+  const [slots, loaded] = later()
+  const ui = picker([slots, free(slot(0, 'ana'))])
+  const opening = key(ui, 'Book…')
+  assert.equal(ui.focused(), 'page')
+  loaded(free(slot(0, 'ana')))
+  await opening
+  assert.equal(ui.focused(), 'Free slot')
+  await key(ui, 'Close')
+  assert.equal(ui.focused(), 'Book…')
+  await key(ui, 'Book…')
+  assert.equal(ui.focused(), 'Free slot')
+})
+
+test('when the slots cannot be loaded, focus stays with the button that was pressed', async () => {
+  for (const problem of [no('Lookup failed'), 'lost']) {
+    const ui = picker([problem, free(slot(0, 'ana')), problem])
+    await key(ui, 'Book…')
+    assert.equal(ui.focused(), 'Book…')
+    await key(ui, 'Book…')
+    await key(ui, 'Later dates')
+    assert.equal(ui.focused(), 'Later dates')
+  }
+})
+
+test('changing dates keeps focus on the button, or moves to Free slot when that button is gone', async () => {
+  const ui = picker([free(slot(0, 'ana')), free(slot(0, 'ana')), free(slot(0, 'ana'))])
+  await key(ui, 'Book…')
+  await key(ui, 'Later dates')
+  assert.equal(ui.focused(), 'Later dates')
+  await key(ui, 'Earlier dates')
+  assert.ok(!ui.buttons().includes('Earlier dates'))
+  assert.equal(ui.focused(), 'Free slot')
+})
+
+test('a dispatcher who moves on while the picker opens is left alone, and so is one who never had focus in it', async () => {
+  for (const [move, where] of [['focusElsewhere', 'elsewhere'], ['clickBlankPage', 'page'], ['visitElsewhere', 'page']]) {
+    const [slots, loaded] = later()
+    const ui = picker([slots])
+    const opening = key(ui, 'Book…')
+    assert.equal(ui.focused(), 'page')
+    ui[move]()
+    loaded(free(slot(0, 'ana')))
+    await opening
+    assert.equal(ui.focused(), where)
+    assert.equal(ui.listening(), 0)
+  }
+  const ui = picker([free(slot(0, 'ana'))])
+  await ui.press()
+  await ui.press('Close')
+  assert.equal(ui.focused(), 'page')
+  ui.focusElsewhere()
+  assert.equal(ui.focused(), 'elsewhere')
+})
+
+test('reloading the visit and checking a booking both return to the opener', async () => {
+  for (const [reply, button] of [[no(MOVED), 'Reload visit'], ['lost', 'Check booking']]) {
+    const ui = picker([free(slot(0, 'ana'))], [reply])
+    await key(ui, 'Book…')
+    ui.pick(0, 'ana')
+    await key(ui, 'Book')
+    assert.equal(ui.focused(), 'Book')
+    await key(ui, button)
+    assert.equal(ui.focused(), 'Book…')
+    assert.equal(ui.sent.length, 1)
+  }
 })

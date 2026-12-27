@@ -51,20 +51,26 @@ export function SlotPicker({ visitId, visit, expectedVersion, create, from, near
   const [unconfirmed, setUnconfirmed] = React.useState(false);
   const locked = pending || unconfirmed;
   const about = visit ? <span className="sr-only">: {visit}</span> : null;
-  const bookButton = React.useRef<HTMLButtonElement>(null);
-  const returnFocus = React.useRef(false);
-  // Some browsers drop focus from a button once it is disabled. After a refusal, Book gets back the focus it had, unless the dispatcher has moved on.
+  const root = React.useRef<HTMLDivElement>(null);
+  const openButton = React.useRef<HTMLButtonElement>(null);
+  const slotField = React.useRef<HTMLSelectElement>(null);
+  const held = React.useRef<HTMLElement | null>(null);
+  const isOpen = slots !== null;
+  /** Remembers the picker's focused control before its buttons are switched off or replaced. */
+  const holdFocus = () => { const active = document.activeElement as HTMLElement | null; held.current = root.current?.contains(active) ? active : null; };
+  // Browsers drop focus from a control that is disabled or removed. Once the picker is ready, focus goes back to that control or,
+  // if it is gone, to the start of what replaced it, unless the dispatcher has moved on. Focusing a missing or disabled control does nothing.
   React.useEffect(() => {
     if (!pending) {
-      if (returnFocus.current && document.activeElement === document.body) bookButton.current?.focus({ preventScroll: true });
-      returnFocus.current = false;
+      if (held.current) for (const next of [held.current, slotField.current, openButton.current]) if (document.activeElement === document.body) next?.focus({ preventScroll: true });
+      held.current = null;
       return;
     }
-    const movedOn = () => { returnFocus.current = false; };
+    const movedOn = () => { held.current = null; };
     document.addEventListener('focusin', movedOn);
     document.addEventListener('pointerdown', movedOn);
     return () => { document.removeEventListener('focusin', movedOn); document.removeEventListener('pointerdown', movedOn); };
-  }, [pending]);
+  }, [pending, isOpen]);
   const names = new Map(techs.map(t => [t.id, t.name]));
   const order = (id: string) => { const i = techs.findIndex(t => t.id === id); return i < 0 ? techs.length : i; };
   const fmt = (iso: string) => new Intl.DateTimeFormat('en-US', { timeZone: timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
@@ -96,7 +102,7 @@ export function SlotPicker({ visitId, visit, expectedVersion, create, from, near
     if (key.current?.body !== body) key.current = { key: `scheduleVisit:${crypto.randomUUID()}`, body };
     const k = key.current.key;
     setRefusal(''); setError(''); setDone('');
-    returnFocus.current = Boolean(bookButton.current) && document.activeElement === bookButton.current;
+    holdFocus();
     start(async () => {
       let r: Awaited<ReturnType<typeof runCommand>>;
       try { r = await runCommand('scheduleVisit', { input }, k, paths); }
@@ -113,21 +119,22 @@ export function SlotPicker({ visitId, visit, expectedVersion, create, from, near
 
   /** Shows the visit as it is now. The picker closes, so choices made against the old copy are never sent with the new version. */
   function reload() {
+    holdFocus();
     setRefusal(''); setError(''); setSlots(null); setChoice(''); setPickedSecond(''); setUnconfirmed(false);
     start(() => router.refresh());
   }
 
   if (!slots) return (
-    <div className="flex flex-wrap items-center gap-2">
-      <button type="button" onClick={() => load('', opening)} disabled={pending} className={cn(pillClass, 'border')}>{pending ? 'Working' : `${submit}…`}{about}</button>
+    <div ref={root} className="flex flex-wrap items-center gap-2">
+      <button ref={openButton} type="button" onClick={() => { holdFocus(); load('', opening); }} disabled={pending} className={cn(pillClass, 'border')}>{pending ? 'Working' : `${submit}…`}{about}</button>
       {message ? <span role="alert" className="text-xs text-red-600">{message}</span> : null}
       {done ? <span className="text-xs text-emerald-600">{done}</span> : null}
     </div>
   );
   return (
-    <div className="flex flex-wrap items-end gap-2">
+    <div ref={root} className="flex flex-wrap items-end gap-2">
       <label className="flex w-full flex-col gap-1 text-xs text-muted-foreground sm:w-72">Free slot
-        <select value={choice} disabled={locked} onChange={e => { setRefusal(''); setChoice(e.target.value); setTech(''); setSecond(''); }} className={inputClass}>
+        <select ref={slotField} value={choice} disabled={locked} onChange={e => { setRefusal(''); setChoice(e.target.value); setTech(''); setSecond(''); }} className={inputClass}>
           <option value="">Pick…</option>
           {slots.map(s => <option key={`${s.date}|${s.slotIndex}`} value={`${s.date}|${s.slotIndex}`}>{day(s.date)} {fmt(s.windowStart)}–{fmt(s.windowEnd)} · {s.technicianIds.length} free</option>)}
         </select>
@@ -149,11 +156,11 @@ export function SlotPicker({ visitId, visit, expectedVersion, create, from, near
           {leftOff ? <span role="status" className="w-full break-words text-xs text-amber-700 dark:text-amber-400">{names.get(leftOff) ?? leftOff} is not on this booking{slot.technicianIds.includes(leftOff) ? '. Choose the second technician again if needed.' : ': not free in this slot.'}</span> : null}
         </>
       ) : null}
-      <button ref={bookButton} type="button" onClick={book} disabled={pending} className={cn(pillClass, 'border')}>{pending ? 'Working' : submit}{about}</button>
-      {first > from ? <button type="button" onClick={() => load('', [plusDays(first, -WINDOW), from].sort()[1])} disabled={locked} className={cn(pillClass, 'border')}>Earlier dates{about}</button> : null}
-      <button type="button" onClick={() => load('', plusDays(first, WINDOW))} disabled={locked} className={cn(pillClass, 'border')}>Later dates{about}</button>
+      <button type="button" onClick={book} disabled={pending} className={cn(pillClass, 'border')}>{pending ? 'Working' : submit}{about}</button>
+      {first > from ? <button type="button" onClick={() => { holdFocus(); load('', [plusDays(first, -WINDOW), from].sort()[1]); }} disabled={locked} className={cn(pillClass, 'border')}>Earlier dates{about}</button> : null}
+      <button type="button" onClick={() => { holdFocus(); load('', plusDays(first, WINDOW)); }} disabled={locked} className={cn(pillClass, 'border')}>Later dates{about}</button>
       {/* Closing cannot stop a request already sent, and its reply could open the picker again. */}
-      <button type="button" onClick={() => setSlots(null)} disabled={locked} className="h-8 px-2 text-sm text-muted-foreground hover:underline disabled:opacity-50 disabled:hover:no-underline">Close{about}</button>
+      <button type="button" onClick={() => { holdFocus(); setSlots(null); }} disabled={locked} className="h-8 px-2 text-sm text-muted-foreground hover:underline disabled:opacity-50 disabled:hover:no-underline">Close{about}</button>
       {!slots.length ? <span className="text-xs text-muted-foreground">{first === from ? `No free slots in the next ${WINDOW} days.` : `No free slots from ${day(first)} to ${day(plusDays(first, WINDOW - 1))}.`}</span> : null}
       {message ? <span role="alert" className="w-full break-words text-xs text-red-600">{message}</span> : null}
       {unconfirmed || OUTDATED.test(error) ? <button type="button" onClick={reload} disabled={pending} className={cn(pillClass, 'border')}>{unconfirmed ? 'Check booking' : 'Reload visit'}{about}</button> : null}
