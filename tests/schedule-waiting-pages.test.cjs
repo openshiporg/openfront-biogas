@@ -50,7 +50,7 @@ function schedule(visits) {
   const Page = load('platform/schedule/screens/SchedulePage.tsx', {
     'react/jsx-runtime': jsx, 'next/link': link, '../../lib/format': format, '../../components/ui': ui,
     '../../components/ActionButton': { ActionButton: () => null }, '../components/AddDayOff': { AddDayOff: () => null },
-    '../components/SlotPicker': { SlotPicker: ({ visitId, submit }) => submit === 'Book' ? React.createElement('i', { 'data-books': visitId }) : null },
+    '../components/BookingNotice': { BookingNotice: ({ children }) => children }, '../components/SlotPicker': { SlotPicker: ({ visitId, submit }) => submit === 'Book' ? React.createElement('i', { 'data-books': visitId }) : null },
     '../../lib/server': {
       q: async (source, variableValues) => {
         reads++

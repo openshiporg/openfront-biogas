@@ -35,7 +35,7 @@ async function due(t, dates, { now = '2026-12-26T18:00:00Z', timezone = 'America
     const none = () => null
     const { default: Page } = load('platform/schedule/screens/SchedulePage.tsx', {
       'react/jsx-runtime': jsx, 'next/link': link, '../../lib/format': format, '../../components/ui': ui,
-      '../../components/ActionButton': { ActionButton: none }, '../components/SlotPicker': { SlotPicker: none }, '../components/AddDayOff': { AddDayOff: none },
+      '../../components/ActionButton': { ActionButton: none }, '../components/BookingNotice': { BookingNotice: ({ children }) => children }, '../components/SlotPicker': { SlotPicker: none }, '../components/AddDayOff': { AddDayOff: none },
       '../../lib/server': {
         ...server, company: async () => ({ timezone, currencyCode: 'USD' }), viewer: async () => ({ can: () => true }),
         q: async () => ({ day: [], week: [], waiting, waitingCount: waiting.length, users: [], technicianTimeOffs: [] }),

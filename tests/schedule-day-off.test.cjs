@@ -36,7 +36,7 @@ function schedule() {
   const { default: Page } = load('platform/schedule/screens/SchedulePage.tsx', {
     'react/jsx-runtime': runtime, 'next/link': link, '../../lib/format': {},
     '../../components/ui': { Page: 'main', Row: 'div', Section: 'section', Status: 'i', Meta: 'span', Empty: 'p' },
-    '../../components/ActionButton': { ActionButton: 'button' }, '../components/SlotPicker': { SlotPicker: 'i' }, '../components/AddDayOff': { AddDayOff },
+    '../../components/ActionButton': { ActionButton: 'button' }, '../components/BookingNotice': { BookingNotice: 'div' }, '../components/SlotPicker': { SlotPicker: 'i' }, '../components/AddDayOff': { AddDayOff },
     '../../lib/server': {
       q: async () => ({ day: [], week: [], waiting: [], waitingCount: 120, technicianTimeOffs: [], users: [{ id: 'olu', name: 'Olu', role: { canManageSettings: true } }, { id: 'ana', name: 'Ana', role: {} }] }),
       company: async () => ({ timezone: 'UTC', currencyCode: 'USD' }), viewer: async () => ({ can: () => true }),

@@ -31,7 +31,7 @@ async function open(address = PATH, { down = false } = {}) {
   const visit = id => ({ id, number: id, type: 'service', status: 'scheduled', scheduledDate: '2030-01-10', customer: {}, site: {}, technicians: [] })
   const Page = load('platform/schedule/screens/SchedulePage.tsx', {
     'react/jsx-runtime': jsx, 'next/link': link, '../../lib/format': format, '../../components/ui': ui,
-    '../../components/ActionButton': { ActionButton: nothing }, '../components/AddDayOff': { AddDayOff: nothing }, '../components/SlotPicker': { SlotPicker: nothing },
+    '../../components/ActionButton': { ActionButton: nothing }, '../components/AddDayOff': { AddDayOff: nothing }, '../components/BookingNotice': { BookingNotice: ({ children }) => children }, '../components/SlotPicker': { SlotPicker: nothing },
     '../../lib/server': {
       q: async () => { if (down) throw new Error('Visits could not be loaded'); return { day: [], week: [visit('V-1'), visit('V-2')], waiting: [visit('V-9')], waitingCount: 120, users: [], technicianTimeOffs: [] } },
       company: async () => ({ timezone: 'UTC', currencyCode: 'USD' }), viewer: async () => ({ can: () => true }),

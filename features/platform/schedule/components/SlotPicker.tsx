@@ -7,6 +7,7 @@ import { PUBLIC_REQUEST_ERROR } from '@/features/dashboard/lib/security';
 import { runCommand, runQuery } from '../../actions/commands';
 import { inputClass } from '../../components/CommandForm';
 import { pillClass } from '../../components/ActionButton';
+import { useBookingNotice } from './BookingNotice';
 
 type Slot = { date: string; slotIndex: number; windowStart: string; windowEnd: string; technicianIds: string[] };
 type Tech = { id: string; name: string };
@@ -32,6 +33,7 @@ export function SlotPicker({ visitId, visit, expectedVersion, create, from, near
   visit?: string; expectedVersion?: number; create?: Record<string, unknown>; from: string; near?: string | null; techs: Tech[]; timezone: string; branchId?: string | null; submit?: string; paths: string[];
 }) {
   const router = useRouter();
+  const notice = useBookingNotice();
   const [slots, setSlots] = React.useState<Slot[] | null>(null);
   const [choice, setChoice] = React.useState('');
   const [techChoice, setTech] = React.useState('');
@@ -71,6 +73,9 @@ export function SlotPicker({ visitId, visit, expectedVersion, create, from, near
     document.addEventListener('pointerdown', movedOn);
     return () => { document.removeEventListener('focusin', movedOn); document.removeEventListener('pointerdown', movedOn); };
   }, [pending, isOpen]);
+  // The refresh after a booking can take this picker off the board. If focus was still being held for it, it goes to the message instead.
+  const booked = React.useRef(false);
+  React.useEffect(() => () => { if (booked.current && held.current && document.activeElement === document.body) notice?.focus(); }, [notice]);
   const names = new Map(techs.map(t => [t.id, t.name]));
   const order = (id: string) => { const i = techs.findIndex(t => t.id === id); return i < 0 ? techs.length : i; };
   const fmt = (iso: string) => new Intl.DateTimeFormat('en-US', { timeZone: timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
@@ -101,7 +106,8 @@ export function SlotPicker({ visitId, visit, expectedVersion, create, from, near
     if (unconfirmed && key.current?.body !== body) { reload(); return; }
     if (key.current?.body !== body) key.current = { key: `scheduleVisit:${crypto.randomUUID()}`, body };
     const k = key.current.key;
-    setRefusal(''); setError(''); setDone('');
+    setRefusal(''); setError(''); setDone(''); notice?.clear();
+    booked.current = false;
     holdFocus();
     start(async () => {
       let r: Awaited<ReturnType<typeof runCommand>>;
@@ -113,6 +119,8 @@ export function SlotPicker({ visitId, visit, expectedVersion, create, from, near
       if (unknown) { setError(UNCONFIRMED); return; }
       // Refusals arrive as text without their code. Both a taken slot and a day off mean the free list on screen is out of date.
       if (!r.ok) { if (/slot|CAPACITY/i.test(r.error) || r.error === 'That technician is off that day.') load(`${r.error} Check the slot and technicians before trying again.`); else if (r.error === ABOUT_CHOICE) setRefusal(r.error); else setError(r.error); return; }
+      booked.current = true;
+      notice?.show(`${visit ?? 'Visit'} booked for ${day(slot.date)}, ${fmt(slot.windowStart)} with ${input.technicianIds.map(id => names.get(id) ?? id).join(', ')}.`);
       key.current = null; setDone('Booked'); setSlots(null); setChoice(''); setPickedSecond(''); router.refresh();
     });
   }

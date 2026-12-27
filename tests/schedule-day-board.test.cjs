@@ -37,7 +37,7 @@ async function board(day, users, more = {}) {
     'react/jsx-runtime': jsx, 'next/link': link, '../../lib/format': format, '../../components/ui': ui,
     '../../components/ActionButton': { ActionButton: ({ vars }) => React.createElement('button', { 'data-cancels': vars.visitId }) },
     '../components/AddDayOff': { AddDayOff: () => null },
-    '../components/SlotPicker': { SlotPicker: ({ visitId, techs }) => React.createElement('i', { 'data-moves': visitId, 'data-techs': techs.map(t => t.name).join() }) },
+    '../components/BookingNotice': { BookingNotice: ({ children }) => children }, '../components/SlotPicker': { SlotPicker: ({ visitId, techs }) => React.createElement('i', { 'data-moves': visitId, 'data-techs': techs.map(t => t.name).join() }) },
     '../../lib/server': {
       q: async () => ({ day, week: day, waiting: [], users, technicianTimeOffs: [], ...more }),
       company: async () => ({ timezone: 'UTC', currencyCode: 'USD' }), viewer: async () => ({ can: () => true }),

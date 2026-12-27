@@ -66,8 +66,10 @@ function picker(reads, bookings = [], props = {}) {
     useEffect(run, deps) { const cell = cells[index++] ??= {}; if (!cell.deps || deps.some((value, i) => value !== cell.deps[i])) { cell.deps = deps; effects.push(() => { cell.stop?.(); cell.stop = run() }) } },
     useTransition: () => [running.size > 0, work => { const job = Promise.resolve(work()).finally(() => running.delete(job)); running.add(job) }],
   }
+  // The board's message, outside the picker: its text, and focus when it is given.
+  const line = { text: '' }, notice = props.board === false ? null : { show: text => { line.text = text }, clear: () => { line.text = '' }, focus: () => focus(line) }
   const ports = {
-    react: React, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'fragment' },
+    react: React, './BookingNotice': { useBookingNotice: () => notice }, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'fragment' },
     'next/navigation': { useRouter: () => ({ refresh() { refreshed++ } }) }, '@/lib/utils': { cn: () => '' },
     '@/features/dashboard/lib/security': security, '../../components/CommandForm': { inputClass: '' }, '../../components/ActionButton': { pillClass: '' },
     '../../actions/commands': {
@@ -117,6 +119,9 @@ function picker(reads, bookings = [], props = {}) {
     focusBook: () => ui.focus('Book'), focus: name => { view(); controls.get(name).focus() }, focusElsewhere: () => focus({}), clickBlankPage: () => { page.activeElement = body; moved('pointerdown') }, visitElsewhere: () => { focus({}); page.activeElement = body },
     /** Where focus is once the page has settled. */
     focused: () => { view(); return page.activeElement === body ? 'page' : [...controls].find(([, element]) => element === page.activeElement)?.[0] ?? 'elsewhere' },
+    said: () => line.text, onMessage: () => page.activeElement === line,
+    /** The refreshed board no longer has this picker: React cleans up its effects, and any focus inside it is lost. */
+    leave: () => { if ([...controls.values()].includes(page.activeElement)) page.activeElement = body; for (const cell of cells) cell.stop?.() },
     listening: () => listeners.size,
     off: () => view().filter(n => n.type === 'button' && n.props.disabled).map(text),
     buttons: () => view().filter(n => n.type === 'button').map(text),
@@ -847,4 +852,94 @@ test('reloading the visit and checking a booking both return to the opener', asy
     assert.equal(ui.focused(), 'Book…')
     assert.equal(ui.sent.length, 1)
   }
+})
+
+const BOOKED = 'V-101 · Survey · Rivera booked for Mon, Jan 7, 9:00 AM with Ana, Ben.'
+/** Books from the keyboard on the board; the reply is given by hand. */
+async function bookOnBoard(reply, more = {}) {
+  const ui = picker([free(slot(0, 'ana', 'ben')), free(slot(0, 'ana', 'ben'))], [reply, no(MOVED)], { visit: 'V-101 · Survey · Rivera', ...more })
+  await key(ui, 'Book…')
+  ui.pick(0, 'ana', 'ben')
+  ui.focus('Book')
+  const booking = ui.press()
+  ui.buttons()
+  return { ui, booking }
+}
+
+test('the board says what was booked only once the server confirms it, and takes the focus the row had', async () => {
+  const [reply, answer] = later()
+  const { ui, booking } = await bookOnBoard(reply)
+  assert.equal(ui.said(), '')
+  answer({ ok: true, data: {} })
+  await booking
+  assert.equal(ui.said(), BOOKED)
+  ui.leave()
+  assert.equal(ui.said(), BOOKED)
+  assert.ok(ui.onMessage())
+  assert.equal(ui.sent.length, 1)
+})
+
+test('a refused or unconfirmed booking is never announced as booked, even if its row then goes', async () => {
+  for (const [reply, button] of [[no(MOVED), 'Reload visit'], ['lost', 'Check booking'], [UNCLEAR, 'Check booking']]) {
+    const { ui, booking } = await bookOnBoard(reply)
+    await booking
+    assert.equal(ui.said(), '')
+    ui.focus(button)
+    const checking = ui.press(button)
+    ui.buttons()
+    ui.leave()
+    await checking
+    assert.equal(ui.said(), '')
+    assert.ok(!ui.onMessage())
+  }
+})
+
+test('the message does not take focus from a dispatcher who moved on, or from a row left in place', async () => {
+  for (const move of ['focusElsewhere', 'clickBlankPage', 'visitElsewhere']) {
+    const [reply, answer] = later()
+    const { ui, booking } = await bookOnBoard(reply)
+    ui[move]()
+    answer({ ok: true, data: {} })
+    await booking
+    ui.leave()
+    assert.equal(ui.said(), BOOKED)
+    assert.ok(!ui.onMessage(), move)
+  }
+  const { ui, booking } = await bookOnBoard({ ok: true, data: {} })
+  await booking
+  assert.equal(ui.focused(), 'Book…')
+  ui.leave()
+  assert.ok(!ui.onMessage(), 'closed later, for another reason')
+})
+
+test('focus that moved before the page first showed the wait is not taken when the row goes', async () => {
+  const ui = picker([free(slot(0, 'ana'))], [{ ok: true, data: {} }], { visit: 'V-101 · Survey · Rivera' })
+  await key(ui, 'Book…')
+  ui.pick(0, 'ana')
+  ui.focus('Book')
+  const booking = ui.press()
+  ui.focusElsewhere()
+  await booking
+  ui.leave()
+  assert.ok(ui.said())
+  assert.ok(!ui.onMessage())
+})
+
+test('a new attempt clears the last message, so it cannot stand beside a refusal', async () => {
+  const { ui, booking } = await bookOnBoard({ ok: true, data: {} })
+  await booking
+  assert.equal(ui.said(), BOOKED)
+  await key(ui, 'Book…')
+  ui.pick(0, 'ana')
+  await key(ui, 'Book')
+  assert.equal(ui.alert(), MOVED)
+  assert.equal(ui.said(), '')
+})
+
+test('normal: on a page without a board message, a booking works as before', async () => {
+  const { ui, booking } = await bookOnBoard({ ok: true, data: {} }, { board: false })
+  await booking
+  assert.match(ui.text(), /Booked/)
+  ui.leave()
+  assert.deepEqual([ui.said(), ui.onMessage(), ui.refreshed()], ['', false, 1])
 })

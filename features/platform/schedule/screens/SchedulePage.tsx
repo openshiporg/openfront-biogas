@@ -4,6 +4,7 @@ import { label, money, when } from '../../lib/format'
 import { Page, Row, Section, Status, Meta, Empty } from '../../components/ui'
 import { ActionButton } from '../../components/ActionButton'
 import { AddDayOff } from '../components/AddDayOff'
+import { BookingNotice } from '../components/BookingNotice'
 import { SlotPicker } from '../components/SlotPicker'
 
 const VISIT = `id dueAt number type status version scheduledDate slotIndex windowStart windowEnd feeAmount feePaid publicCode
@@ -101,6 +102,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
         {date !== today ? <Link href={href(today)} className="text-muted-foreground underline">Today</Link> : null}
       </div>
 
+      <BookingNotice view={date}>
       {d.waiting.length ? (
         <Section title={`Waiting for a slot (due within 30 days) · ${d.waitingCount}`}>
           {d.waiting.map((v: any) => visitRow(v))}
@@ -152,6 +154,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
           <Meta>A day off fails if the technician already has visits that day; move them first.</Meta>
         </Section>
       ) : null}
+      </BookingNotice>
     </Page>
   )
 }
