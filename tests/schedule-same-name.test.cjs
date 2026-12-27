@@ -47,7 +47,7 @@ test('two technicians with one name are told apart in the columns, both pickers,
   const page = await board([ana, north, south], { day: [visit('V-1', person(north), person(ana)), visit('V-2', person(south))], off: [person(south)] })
   assert.deepEqual(page.columns, ['Ana', 'Juan Pérez (North)', 'Juan Pérez (South)'])
   const choices = [{ id: 'a', name: 'Ana' }, { id: 'n', name: 'Juan Pérez (North)' }, { id: 's', name: 'Juan Pérez (South)' }]
-  assert.deepEqual(page.picker, choices)
+  assert.deepEqual(page.picker, [{ id: 'a', name: 'Ana (North)' }, ...choices.slice(1)], 'a move shows every known branch')
   assert.deepEqual(page.dayOff, choices)
   assert.deepEqual([...new Set(page.crews)], ['Juan Pérez (North), Ana'])
   assert.deepEqual(page.off, ['Juan Pérez (South)'])
@@ -72,7 +72,8 @@ test('after a failed read, reloading shows the labels again', async () => {
 test('normal: people with their own name are shown as before, and the page asks for nothing new', async () => {
   const page = await board([ana, north, user('o', 'Olu', 'South', true)], { day: [visit('V-1', person(ana), person(north))], off: [person(ana)] })
   assert.deepEqual(page.columns, ['Ana', 'Juan Pérez'])
-  assert.deepEqual(page.picker.map(tech => tech.name), ['Ana', 'Juan Pérez', 'Olu'])
+  assert.deepEqual(page.picker.map(tech => tech.name), ['Ana (North)', 'Juan Pérez (North)', 'Olu (South)'], 'a move shows every known branch')
+  assert.deepEqual(page.dayOff.map(tech => tech.name), ['Ana', 'Juan Pérez', 'Olu'])
   assert.deepEqual([[...new Set(page.crews)], page.off], [['Ana, Juan Pérez'], ['Ana']])
   assert.equal(page.asked.length, 1)
   assert.match(page.asked[0], /users\([^\n]*\{ id name branch \{ name \} role \{ canManageSettings \} \}/)

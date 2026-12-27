@@ -47,11 +47,15 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   }
   // Two people with one name are told apart by their branch, wherever the board names them. Anyone else keeps their plain name.
   const plain = (name: string) => name.trim().toLowerCase()
-  const techNames = new Map<string, string>(d.users.map((u: any) => [u.id, u.branch?.name && d.users.some((x: any) => x.id !== u.id && plain(x.name) === plain(u.name)) ? `${u.name} (${u.branch.name})` : u.name]))
+  const withBranch = (u: any) => u.branch?.name && !u.name.endsWith(`(${u.branch.name})`) ? `${u.name} (${u.branch.name})` : u.name
+  const techNames = new Map<string, string>(d.users.map((u: any) => [u.id, d.users.some((x: any) => x.id !== u.id && plain(x.name) === plain(u.name)) ? withBranch(u) : u.name]))
   const nameOf = (t: any) => techNames.get(t.id) ?? t.name
   const techs = d.users.filter((u: any) => !u.role?.canManageSettings).map((u: any) => ({ id: u.id, name: techNames.get(u.id)! }))
   // Crews first, the owner last: the pickers list technicians in this order.
   const allTechs = [...techs, ...d.users.filter((u: any) => u.role?.canManageSettings).map((u: any) => ({ id: u.id, name: techNames.get(u.id)! }))]
+  // Move lists technicians from every branch, so each choice shows its known branch. It says where they work, not whether they suit the visit.
+  const branchNames = new Map<string, string>(d.users.map((u: any) => [u.id, withBranch(u)]))
+  const moveTechs = allTechs.map((t: any) => ({ ...t, name: branchNames.get(t.id)! }))
   const canManage = me.can('canManageVisits')
   const fmt = (iso: string) => new Intl.DateTimeFormat('en-US', { timeZone: co.timezone, hour: 'numeric', minute: '2-digit' }).format(new Date(iso))
   const dayName = (x: string) => new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(`${x}T00:00:00Z`))
@@ -83,7 +87,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       </Meta>
       {canManage && move && ['requested', 'scheduled', 'rescheduled'].includes(v.status) ? (
         <div className="flex flex-wrap items-start gap-2">
-          <SlotPicker visitId={v.id} visit={visitName(v)} expectedVersion={v.version} from={today} near={v.scheduledDate ? String(v.scheduledDate).slice(0, 10) : null} techs={allTechs} timezone={co.timezone} branchId={v.branch?.id} submit={v.status === 'requested' ? 'Book' : 'Move'} paths={['/dashboard/platform/schedule']} />
+          <SlotPicker visitId={v.id} visit={visitName(v)} expectedVersion={v.version} from={today} near={v.scheduledDate ? String(v.scheduledDate).slice(0, 10) : null} techs={v.status === 'requested' ? allTechs : moveTechs} timezone={co.timezone} branchId={v.branch?.id} submit={v.status === 'requested' ? 'Book' : 'Move'} paths={['/dashboard/platform/schedule']} />
           <ActionButton op="cancelVisit" vars={{ visitId: v.id, expectedVersion: v.version }} ask="Why is this visit cancelled? The customer sees this." paths={['/dashboard/platform/schedule']} className="border">Cancel visit<span className="sr-only">: {visitName(v)}</span></ActionButton>
         </div>
       ) : null}
