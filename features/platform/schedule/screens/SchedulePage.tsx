@@ -60,8 +60,10 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
   const elsewhere = d.day.filter((v: any) => v.technicians.length && !v.technicians.some((t: any) => techs.some((x: any) => x.id === t.id)))
   const unassigned = d.day.filter((v: any) => !v.technicians.length)
 
+  // Every row repeats the same controls; these words from the row say which visit they belong to.
+  const visitName = (v: any) => [v.number, label(v.type), v.customer?.name].filter(Boolean).join(' · ')
   const visitRow = (v: any, move = true) => (
-    <div key={v.id} className="space-y-1 border-b py-2 last:border-b-0">
+    <div key={v.id} role="group" aria-label={visitName(v)} className="space-y-1 border-b py-2 last:border-b-0">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <Link href={`/dashboard/platform/field/${v.id}`} className="min-w-0 break-words text-sm font-medium hover:underline">
           {v.windowStart ? `${fmt(v.windowStart)} ` : ''}{label(v.type)} · {v.customer?.name ?? ''}
@@ -76,8 +78,8 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       </Meta>
       {canManage && move && ['requested', 'scheduled', 'rescheduled'].includes(v.status) ? (
         <div className="flex flex-wrap items-start gap-2">
-          <SlotPicker visitId={v.id} expectedVersion={v.version} from={today} near={v.scheduledDate ? String(v.scheduledDate).slice(0, 10) : null} techs={allTechs} timezone={co.timezone} branchId={v.branch?.id} submit={v.status === 'requested' ? 'Book' : 'Move'} paths={['/dashboard/platform/schedule']} />
-          <ActionButton op="cancelVisit" vars={{ visitId: v.id, expectedVersion: v.version }} ask="Why is this visit cancelled? The customer sees this." paths={['/dashboard/platform/schedule']} className="border">Cancel visit</ActionButton>
+          <SlotPicker visitId={v.id} visit={visitName(v)} expectedVersion={v.version} from={today} near={v.scheduledDate ? String(v.scheduledDate).slice(0, 10) : null} techs={allTechs} timezone={co.timezone} branchId={v.branch?.id} submit={v.status === 'requested' ? 'Book' : 'Move'} paths={['/dashboard/platform/schedule']} />
+          <ActionButton op="cancelVisit" vars={{ visitId: v.id, expectedVersion: v.version }} ask="Why is this visit cancelled? The customer sees this." paths={['/dashboard/platform/schedule']} className="border">Cancel visit<span className="sr-only">: {visitName(v)}</span></ActionButton>
         </div>
       ) : null}
     </div>

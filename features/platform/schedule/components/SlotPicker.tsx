@@ -26,8 +26,10 @@ const plusDays = (date: string, days: number) => new Date(Date.parse(`${date}T00
  * cannot give one technician the same slot. Slots show two weeks at a time, never before `from`; a visit already
  * booked (`near`) beyond the first two weeks opens around its own date.
  */
-export function SlotPicker({ visitId, expectedVersion, create, from, near, techs, timezone, branchId, submit = 'Book', paths }: {
-  visitId?: string; expectedVersion?: number; create?: Record<string, unknown>; from: string; near?: string | null; techs: Tech[]; timezone: string; branchId?: string | null; submit?: string; paths: string[];
+export function SlotPicker({ visitId, visit, expectedVersion, create, from, near, techs, timezone, branchId, submit = 'Book', paths }: {
+  visitId?: string;
+  /** Names the visit in each button for screen readers, where a page lists several visits. */
+  visit?: string; expectedVersion?: number; create?: Record<string, unknown>; from: string; near?: string | null; techs: Tech[]; timezone: string; branchId?: string | null; submit?: string; paths: string[];
 }) {
   const router = useRouter();
   const [slots, setSlots] = React.useState<Slot[] | null>(null);
@@ -48,6 +50,7 @@ export function SlotPicker({ visitId, expectedVersion, create, from, near, techs
   // Until it is known whether a booking was saved, only the same request can be sent: another slot would be a second booking.
   const [unconfirmed, setUnconfirmed] = React.useState(false);
   const locked = pending || unconfirmed;
+  const about = visit ? <span className="sr-only">: {visit}</span> : null;
   const bookButton = React.useRef<HTMLButtonElement>(null);
   const returnFocus = React.useRef(false);
   // Some browsers drop focus from a button once it is disabled. After a refusal, Book gets back the focus it had, unless the dispatcher has moved on.
@@ -116,7 +119,7 @@ export function SlotPicker({ visitId, expectedVersion, create, from, near, techs
 
   if (!slots) return (
     <div className="flex flex-wrap items-center gap-2">
-      <button type="button" onClick={() => load('', opening)} disabled={pending} className={cn(pillClass, 'border')}>{pending ? 'Working' : `${submit}…`}</button>
+      <button type="button" onClick={() => load('', opening)} disabled={pending} className={cn(pillClass, 'border')}>{pending ? 'Working' : `${submit}…`}{about}</button>
       {message ? <span role="alert" className="text-xs text-red-600">{message}</span> : null}
       {done ? <span className="text-xs text-emerald-600">{done}</span> : null}
     </div>
@@ -146,14 +149,14 @@ export function SlotPicker({ visitId, expectedVersion, create, from, near, techs
           {leftOff ? <span role="status" className="w-full break-words text-xs text-amber-700 dark:text-amber-400">{names.get(leftOff) ?? leftOff} is not on this booking{slot.technicianIds.includes(leftOff) ? '. Choose the second technician again if needed.' : ': not free in this slot.'}</span> : null}
         </>
       ) : null}
-      <button ref={bookButton} type="button" onClick={book} disabled={pending} className={cn(pillClass, 'border')}>{pending ? 'Working' : submit}</button>
-      {first > from ? <button type="button" onClick={() => load('', [plusDays(first, -WINDOW), from].sort()[1])} disabled={locked} className={cn(pillClass, 'border')}>Earlier dates</button> : null}
-      <button type="button" onClick={() => load('', plusDays(first, WINDOW))} disabled={locked} className={cn(pillClass, 'border')}>Later dates</button>
+      <button ref={bookButton} type="button" onClick={book} disabled={pending} className={cn(pillClass, 'border')}>{pending ? 'Working' : submit}{about}</button>
+      {first > from ? <button type="button" onClick={() => load('', [plusDays(first, -WINDOW), from].sort()[1])} disabled={locked} className={cn(pillClass, 'border')}>Earlier dates{about}</button> : null}
+      <button type="button" onClick={() => load('', plusDays(first, WINDOW))} disabled={locked} className={cn(pillClass, 'border')}>Later dates{about}</button>
       {/* Closing cannot stop a request already sent, and its reply could open the picker again. */}
-      <button type="button" onClick={() => setSlots(null)} disabled={locked} className="h-8 px-2 text-sm text-muted-foreground hover:underline disabled:opacity-50 disabled:hover:no-underline">Close</button>
+      <button type="button" onClick={() => setSlots(null)} disabled={locked} className="h-8 px-2 text-sm text-muted-foreground hover:underline disabled:opacity-50 disabled:hover:no-underline">Close{about}</button>
       {!slots.length ? <span className="text-xs text-muted-foreground">{first === from ? `No free slots in the next ${WINDOW} days.` : `No free slots from ${day(first)} to ${day(plusDays(first, WINDOW - 1))}.`}</span> : null}
       {message ? <span role="alert" className="w-full break-words text-xs text-red-600">{message}</span> : null}
-      {unconfirmed || OUTDATED.test(error) ? <button type="button" onClick={reload} disabled={pending} className={cn(pillClass, 'border')}>{unconfirmed ? 'Check booking' : 'Reload visit'}</button> : null}
+      {unconfirmed || OUTDATED.test(error) ? <button type="button" onClick={reload} disabled={pending} className={cn(pillClass, 'border')}>{unconfirmed ? 'Check booking' : 'Reload visit'}{about}</button> : null}
     </div>
   );
 }

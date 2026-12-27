@@ -748,3 +748,22 @@ test('normal: the reminder to choose, and a technician who may not be sent, go w
   assert.match(ui.text(), /Booked/)
   assert.notEqual(ui.sent[0].key, ui.sent[1].key)
 })
+
+test('with a visit named, every button says which visit it is for, while waiting and after a problem too', async () => {
+  const visit = 'V-101 · Survey · Rivera', named = ui => ui.buttons().map(name => { assert.ok(name.endsWith(`: ${visit}`), name); return name.slice(0, -visit.length - 2) })
+  const [reply, answer] = later()
+  const ui = picker([free(slot(0, 'ana')), free(slot(0, 'ana'))], [reply, no(MOVED)], { visit })
+  assert.deepEqual(named(ui), ['Book…'])
+  await ui.press()
+  await ui.press('Later')
+  assert.deepEqual(named(ui), ['Book', 'Earlier dates', 'Later dates', 'Close'])
+  ui.pick(0, 'ana')
+  const booking = ui.press()
+  assert.equal(named(ui)[0], 'Working')
+  answer(Promise.reject(new TypeError('Failed to fetch')))
+  await booking
+  assert.equal(named(ui).at(-1), 'Check booking')
+  await ui.press()
+  assert.equal(named(ui).at(-1), 'Reload visit')
+  assert.equal(ui.sent[0].key, ui.sent[1].key, 'the name is not part of the request')
+})
