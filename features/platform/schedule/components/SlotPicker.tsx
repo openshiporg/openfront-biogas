@@ -134,7 +134,7 @@ export function SlotPicker({ visitId, visit, expectedVersion, create, from, near
 
   if (!slots) return (
     <div ref={root} className="flex flex-wrap items-center gap-2">
-      <button ref={openButton} type="button" onClick={() => { holdFocus(); load('', opening); }} disabled={pending} className={cn(pillClass, 'border')}>{pending ? 'Working' : `${submit}…`}{about}</button>
+      <button ref={openButton} type="button" onClick={() => { holdFocus(); setDone(''); load('', opening); }} disabled={pending} className={cn(pillClass, 'border')}>{pending ? 'Working' : `${submit}…`}{about}</button>
       {message ? <span role="alert" className="text-xs text-red-600">{message}</span> : null}
       {done ? <span className="text-xs text-emerald-600">{done}</span> : null}
     </div>

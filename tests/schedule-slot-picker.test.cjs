@@ -943,3 +943,34 @@ test('normal: on a page without a board message, a booking works as before', asy
   ui.leave()
   assert.deepEqual([ui.said(), ui.onMessage(), ui.refreshed()], ['', false, 1])
 })
+
+test('"Booked" goes when the picker is opened again, so closing without booking does not repeat it', async () => {
+  const { ui, booking } = await bookOnBoard({ ok: true, data: {} })
+  await booking
+  assert.match(ui.text(), /Booked/)
+  await ui.press()
+  ui.pick(0, 'ben')
+  await ui.press('Close')
+  assert.doesNotMatch(ui.text(), /Booked/)
+  assert.equal(ui.sent.length, 1)
+  assert.equal(ui.said(), BOOKED, 'the board still says what really was booked')
+})
+
+test('"Booked" is gone while the slots load and if they fail to, and the next real booking shows it again', async () => {
+  const [slots, loaded] = later()
+  const ui = picker([free(slot(0, 'ana')), slots, free(slot(0, 'ana'))], [{ ok: true, data: {} }, { ok: true, data: {} }])
+  await ui.press()
+  ui.pick(0, 'ana')
+  await ui.press()
+  const opening = ui.press()
+  assert.doesNotMatch(ui.text(), /Booked/)
+  loaded(no('Lookup failed'))
+  await opening
+  assert.equal(ui.alert(), 'Lookup failed')
+  assert.doesNotMatch(ui.text(), /Booked/)
+  await ui.press()
+  ui.pick(0, 'ana')
+  await ui.press()
+  assert.match(ui.text(), /Booked/)
+  assert.equal(ui.sent.length, 2)
+})
