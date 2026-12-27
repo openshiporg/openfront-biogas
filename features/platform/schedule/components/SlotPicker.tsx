@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils';
+import { PUBLIC_REQUEST_ERROR } from '@/features/dashboard/lib/security';
 import { runCommand, runQuery } from '../../actions/commands';
 import { inputClass } from '../../components/CommandForm';
 import { pillClass } from '../../components/ActionButton';
@@ -11,6 +12,8 @@ type Slot = { date: string; slotIndex: number; windowStart: string; windowEnd: s
 type Tech = { id: string; name: string };
 /** Refusals that mean this page shows an old copy of the visit; sending the same booking again is refused again. */
 const OUTDATED = /Reload and try again|can no longer be moved/;
+/** Nothing came back that says whether the booking was saved. The server keeps each request's key, so sending the same request again cannot book twice. */
+const UNCONFIRMED = 'No confirmation came back, so this booking may already be saved. Check it before choosing anything else.';
 /** Days of free slots shown at a time. */
 const WINDOW = 14;
 const plusDays = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
@@ -37,6 +40,9 @@ export function SlotPicker({ visitId, expectedVersion, create, from, near, techs
   const opening = near && near >= plusDays(from, WINDOW) ? plusDays(near, -WINDOW / 2) : from;
   const [first, setFirst] = React.useState(opening);
   const key = React.useRef<{ key: string; body: string } | null>(null);
+  // Until it is known whether a booking was saved, only the same request can be sent: another slot would be a second booking.
+  const [unconfirmed, setUnconfirmed] = React.useState(false);
+  const locked = pending || unconfirmed;
   const bookButton = React.useRef<HTMLButtonElement>(null);
   const returnFocus = React.useRef(false);
   // Some browsers drop focus from a button once it is disabled. After a refusal, Book gets back the focus it had, unless the dispatcher has moved on.
@@ -59,7 +65,9 @@ export function SlotPicker({ visitId, expectedVersion, create, from, near, techs
   function load(reason = '', next = first) {
     setError(reason);
     start(async () => {
-      const r = await runQuery('staffVisitSlots', { from: next, days: WINDOW, ...(branchId ? { branchId } : {}) });
+      let r: Awaited<ReturnType<typeof runQuery>>;
+      try { r = await runQuery('staffVisitSlots', { from: next, days: WINDOW, ...(branchId ? { branchId } : {}) }); }
+      catch { r = { ok: false, error: 'Free slots could not be loaded. Try again.' }; }
       if (!r.ok) { setError(reason ? `${reason} Free slots could not be refreshed: ${r.error}` : r.error); return; }
       setSlots(((r.data as Slot[]) ?? []).filter(s => s.technicianIds.length));
       if (next !== first) { setFirst(next); setChoice(''); setTech(''); setSecond(''); }
@@ -75,12 +83,20 @@ export function SlotPicker({ visitId, expectedVersion, create, from, near, techs
     if (!slot || !tech) { setError('Pick a slot and a technician.'); return; }
     const input = { ...(visitId ? { visitId, expectedVersion } : create), date: slot.date, slotIndex: slot.slotIndex, technicianIds: [tech, ...(second && second !== tech ? [second] : [])] };
     const body = JSON.stringify(input);
+    // The page changed under an unconfirmed booking, so this would no longer be the same request.
+    if (unconfirmed && key.current?.body !== body) { reload(); return; }
     if (key.current?.body !== body) key.current = { key: `scheduleVisit:${crypto.randomUUID()}`, body };
     const k = key.current.key;
     setError(''); setDone('');
     returnFocus.current = Boolean(bookButton.current) && document.activeElement === bookButton.current;
     start(async () => {
-      const r = await runCommand('scheduleVisit', { input }, k, paths);
+      let r: Awaited<ReturnType<typeof runCommand>>;
+      try { r = await runCommand('scheduleVisit', { input }, k, paths); }
+      catch { r = { ok: false, error: PUBLIC_REQUEST_ERROR }; }
+      // The general error carries no refusal from the server, so it does not say the booking failed.
+      const unknown = !r.ok && r.error === PUBLIC_REQUEST_ERROR;
+      setUnconfirmed(unknown);
+      if (unknown) { setError(UNCONFIRMED); return; }
       // Refusals arrive as text without their code. Both a taken slot and a day off mean the free list on screen is out of date.
       if (!r.ok) { if (/slot|CAPACITY/i.test(r.error) || r.error === 'That technician is off that day.') load(`${r.error} Check the slot and technicians before trying again.`); else setError(r.error); return; }
       key.current = null; setDone('Booked'); setSlots(null); setChoice(''); setPickedSecond(''); router.refresh();
@@ -89,7 +105,7 @@ export function SlotPicker({ visitId, expectedVersion, create, from, near, techs
 
   /** Shows the visit as it is now. The picker closes, so choices made against the old copy are never sent with the new version. */
   function reload() {
-    setError(''); setSlots(null); setChoice(''); setPickedSecond('');
+    setError(''); setSlots(null); setChoice(''); setPickedSecond(''); setUnconfirmed(false);
     start(() => router.refresh());
   }
 
@@ -103,7 +119,7 @@ export function SlotPicker({ visitId, expectedVersion, create, from, near, techs
   return (
     <div className="flex flex-wrap items-end gap-2">
       <label className="flex w-full flex-col gap-1 text-xs text-muted-foreground sm:w-72">Free slot
-        <select value={choice} disabled={pending} onChange={e => { setChoice(e.target.value); setTech(''); setSecond(''); }} className={inputClass}>
+        <select value={choice} disabled={locked} onChange={e => { setChoice(e.target.value); setTech(''); setSecond(''); }} className={inputClass}>
           <option value="">Pick…</option>
           {slots.map(s => <option key={`${s.date}|${s.slotIndex}`} value={`${s.date}|${s.slotIndex}`}>{day(s.date)} {fmt(s.windowStart)}–{fmt(s.windowEnd)} · {s.technicianIds.length} free</option>)}
         </select>
@@ -111,13 +127,13 @@ export function SlotPicker({ visitId, expectedVersion, create, from, near, techs
       {slot ? (
         <>
           <label className="flex w-full flex-col gap-1 text-xs text-muted-foreground sm:w-48">Technician
-            <select value={tech} disabled={pending} onChange={e => setTech(e.target.value)} className={inputClass}>
+            <select value={tech} disabled={locked} onChange={e => setTech(e.target.value)} className={inputClass}>
               <option value="">Pick…</option>
               {[...slot.technicianIds].sort((a, b) => order(a) - order(b)).map(id => <option key={id} value={id}>{names.get(id) ?? id}</option>)}
             </select>
           </label>
           <label className="flex w-full flex-col gap-1 text-xs text-muted-foreground sm:w-48">Second (optional)
-            <select value={second} disabled={pending} onChange={e => { setSecond(e.target.value); setPickedSecond(e.target.value); }} className={inputClass}>
+            <select value={second} disabled={locked} onChange={e => { setSecond(e.target.value); setPickedSecond(e.target.value); }} className={inputClass}>
               <option value="">None</option>
               {slot.technicianIds.filter(id => id !== tech).map(id => <option key={id} value={id}>{names.get(id) ?? id}</option>)}
             </select>
@@ -126,13 +142,13 @@ export function SlotPicker({ visitId, expectedVersion, create, from, near, techs
         </>
       ) : null}
       <button ref={bookButton} type="button" onClick={book} disabled={pending} className={cn(pillClass, 'border')}>{pending ? 'Working' : submit}</button>
-      {first > from ? <button type="button" onClick={() => load('', [plusDays(first, -WINDOW), from].sort()[1])} disabled={pending} className={cn(pillClass, 'border')}>Earlier dates</button> : null}
-      <button type="button" onClick={() => load('', plusDays(first, WINDOW))} disabled={pending} className={cn(pillClass, 'border')}>Later dates</button>
+      {first > from ? <button type="button" onClick={() => load('', [plusDays(first, -WINDOW), from].sort()[1])} disabled={locked} className={cn(pillClass, 'border')}>Earlier dates</button> : null}
+      <button type="button" onClick={() => load('', plusDays(first, WINDOW))} disabled={locked} className={cn(pillClass, 'border')}>Later dates</button>
       {/* Closing cannot stop a request already sent, and its reply could open the picker again. */}
-      <button type="button" onClick={() => setSlots(null)} disabled={pending} className="h-8 px-2 text-sm text-muted-foreground hover:underline disabled:opacity-50 disabled:hover:no-underline">Close</button>
+      <button type="button" onClick={() => setSlots(null)} disabled={locked} className="h-8 px-2 text-sm text-muted-foreground hover:underline disabled:opacity-50 disabled:hover:no-underline">Close</button>
       {!slots.length ? <span className="text-xs text-muted-foreground">{first === from ? `No free slots in the next ${WINDOW} days.` : `No free slots from ${day(first)} to ${day(plusDays(first, WINDOW - 1))}.`}</span> : null}
       {error ? <span role="alert" className="w-full break-words text-xs text-red-600">{error}</span> : null}
-      {OUTDATED.test(error) ? <button type="button" onClick={reload} disabled={pending} className={cn(pillClass, 'border')}>Reload visit</button> : null}
+      {unconfirmed || OUTDATED.test(error) ? <button type="button" onClick={reload} disabled={pending} className={cn(pillClass, 'border')}>{unconfirmed ? 'Check booking' : 'Reload visit'}</button> : null}
     </div>
   );
 }

@@ -26,7 +26,7 @@ const { takeSlots } = load('keystone/services/scheduling.ts', {
   '../lib/errors': load('keystone/lib/errors.ts'), '../lib/time': load('keystone/lib/time.ts'),
   './settings': { getSettings: async () => ({ slotsPerTechnicianPerDay: 4, timezone: 'UTC' }) },
 })
-const { publicGraphQLErrorMessage } = load('dashboard/lib/security.ts')
+const security = load('dashboard/lib/security.ts'), { publicGraphQLErrorMessage } = security
 /** The text the picker receives when takeSlots refuses this technician. */
 async function refusal({ off = false, taken = false }) {
   const tx = {
@@ -43,6 +43,9 @@ test.before(async () => { TAKEN = await refusal({ taken: true }); OFF = await re
 const slot = (slotIndex, ...technicianIds) => ({ date: '2030-01-07', slotIndex, windowStart: '2030-01-07T09:00:00Z', windowEnd: '2030-01-07T11:00:00Z', technicianIds })
 const free = (...slots) => ({ ok: true, data: slots })
 const no = error => ({ ok: false, error })
+
+/** 'lost' is a connection that drops before the reply arrives. */
+const answered = reply => { if (reply === 'lost') throw new TypeError('Failed to fetch'); return reply }
 
 /** `reads` answers each request for free slots in turn, `bookings` each attempt to book. */
 function picker(reads, bookings = [], props = {}) {
@@ -66,10 +69,10 @@ function picker(reads, bookings = [], props = {}) {
   const ports = {
     react: React, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'fragment' },
     'next/navigation': { useRouter: () => ({ refresh() { refreshed++ } }) }, '@/lib/utils': { cn: () => '' },
-    '../../components/CommandForm': { inputClass: '' }, '../../components/ActionButton': { pillClass: '' },
+    '@/features/dashboard/lib/security': security, '../../components/CommandForm': { inputClass: '' }, '../../components/ActionButton': { pillClass: '' },
     '../../actions/commands': {
-      runQuery: async (operation, input) => { assert.equal(operation, 'staffVisitSlots'); asked.push(input); assert.ok(reads.length, 'unexpected read of free slots'); return reads.shift() },
-      runCommand: async (operation, { input }, key) => { assert.equal(operation, 'scheduleVisit'); sent.push({ version: input.expectedVersion, technicianIds: input.technicianIds, slotIndex: input.slotIndex, key }); assert.ok(bookings.length, 'unexpected booking'); return bookings.shift() },
+      runQuery: async (operation, input) => { assert.equal(operation, 'staffVisitSlots'); asked.push(input); assert.ok(reads.length, 'unexpected read of free slots'); return answered(reads.shift()) },
+      runCommand: async (operation, { input }, key) => { assert.equal(operation, 'scheduleVisit'); sent.push({ version: input.expectedVersion, technicianIds: input.technicianIds, slotIndex: input.slotIndex, key }); assert.ok(bookings.length, 'unexpected booking'); return answered(bookings.shift()) },
     },
   }
   const out = load('platform/schedule/components/SlotPicker.tsx', ports, { document: page })
@@ -105,6 +108,7 @@ function picker(reads, bookings = [], props = {}) {
     /** Where focus is once the page has settled. */
     focused: () => { view(); return page.activeElement === bookElement ? 'Book' : page.activeElement === body ? 'page' : 'elsewhere' },
     listening: () => listeners.size,
+    off: () => view().filter(n => n.type === 'button' && n.props.disabled).map(text),
     buttons: () => view().filter(n => n.type === 'button').map(text),
     note: () => view().filter(n => n.props.role === 'status').map(text).join(' | '),
     alert: () => view().filter(n => n.props.role === 'alert').map(text).join(' | '),
@@ -574,4 +578,84 @@ test('a visit that never had a second technician, was booked, or was reloaded st
     ui.choose('Free slot', '2030-01-07|1')
     assert.equal(ui.note(), '')
   }
+})
+
+// What the app returns when it loses the reply from its own API: nothing in it says the booking was refused.
+const UNCLEAR = no(publicGraphQLErrorMessage(new TypeError('fetch failed')))
+const MAYBE = /may already be saved/
+
+for (const [name, reply] of [['the connection drops', 'lost'], ['the app loses the reply', UNCLEAR]]) {
+  test(`when ${name}, the booking is called unconfirmed and only the same request can be sent again`, async () => {
+    const ui = picker([free(slot(0, 'ana', 'ben'), slot(1, 'ana'))], [reply, { ok: true, data: {} }])
+    await ui.press()
+    ui.pick(0, 'ana', 'ben')
+    await ui.press()
+    assert.match(ui.alert(), MAYBE)
+    assert.doesNotMatch(ui.text(), /Booked/)
+    assert.deepEqual([ui.sent.length, ui.refreshed(), ui.asked.length], [1, 0, 1], 'nothing is resent or reloaded by itself')
+    assert.deepEqual(ui.locked(), [true, true, true])
+    assert.deepEqual(ui.off(), ['Later dates', 'Close'])
+    await ui.press()
+    assert.equal(ui.sent[0].key, ui.sent[1].key)
+    assert.deepEqual(ui.sent[1].technicianIds, ['ana', 'ben'])
+    assert.match(ui.text(), /Booked/)
+    assert.equal(ui.alert(), '')
+  })
+}
+
+test('an unconfirmed booking can be checked by hand, which reloads the page once and sends nothing', async () => {
+  const props = { expectedVersion: 3 }
+  const ui = picker([free(slot(0, 'ana')), free(slot(1, 'ana'))], ['lost', { ok: true, data: {} }], props)
+  await ui.press()
+  ui.pick(0, 'ana')
+  await ui.press()
+  await ui.press('Check booking')
+  assert.deepEqual([ui.sent.length, ui.refreshed(), ui.alert()], [1, 1, ''])
+  assert.deepEqual(ui.buttons(), ['Book…'])
+  props.expectedVersion = 4
+  await ui.press()
+  ui.pick(1, 'ana')
+  assert.deepEqual(ui.off(), [])
+  await ui.press()
+  assert.deepEqual(ui.sent.map(booking => booking.version), [3, 4])
+})
+
+test('if the page shows a newer visit while a booking is unconfirmed, Book reloads instead of sending a different request', async () => {
+  const props = { expectedVersion: 3 }
+  const ui = picker([free(slot(0, 'ana'))], ['lost'], props)
+  await ui.press()
+  ui.pick(0, 'ana')
+  await ui.press()
+  props.expectedVersion = 4
+  await ui.press()
+  assert.deepEqual([ui.sent.length, ui.refreshed()], [1, 1])
+  assert.deepEqual(ui.buttons(), ['Book…'])
+})
+
+test('a clear refusal after an unconfirmed try ends the uncertainty', async () => {
+  const ui = picker([free(slot(0, 'ana'), slot(1, 'ana')), free(slot(1, 'ana'))], ['lost', no(TAKEN), { ok: true, data: {} }])
+  await ui.press()
+  ui.pick(0, 'ana')
+  await ui.press()
+  await ui.press()
+  assert.match(ui.alert(), /That slot was just taken/)
+  assert.doesNotMatch(ui.alert(), MAYBE)
+  assert.ok(!ui.buttons().includes('Check booking'))
+  ui.pick(1, 'ana')
+  await ui.press()
+  assert.notEqual(ui.sent[1].key, ui.sent[2].key)
+})
+
+test('losing the list of free slots is only a failed load, and it can be tried again', async () => {
+  const ui = picker(['lost', free(slot(0, 'ana')), 'lost', free(slot(1, 'ana'))])
+  await ui.press()
+  assert.equal(ui.alert(), 'Free slots could not be loaded. Try again.')
+  await ui.press()
+  assert.equal(ui.alert(), '')
+  ui.pick(0, 'ana')
+  await ui.press('Later')
+  assert.match(ui.alert(), /could not be loaded/)
+  assert.deepEqual(ui.locked(), [false, false, false])
+  await ui.press('Later')
+  assert.equal(ui.alert(), '')
 })
