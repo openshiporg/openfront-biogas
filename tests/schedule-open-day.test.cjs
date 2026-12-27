@@ -56,7 +56,7 @@ test('the mark follows the dispatcher along the bar and back to today', async ()
   const go = async (from, text) => open(from.links.find(item => item.text === text).href)
   let page = await go(await open(), 'Thu, Jan 10 · 2')
   assert.deepEqual(page.marked, [['Thu, Jan 10 · 2', 'page']])
-  page = await go(page, '←')
+  page = await go(page, 'Previous day')
   assert.deepEqual(page.marked, [['Wed, Jan 9', 'page']])
   page = await go(page, 'Today')
   assert.deepEqual(page.marked, [['Mon, Jan 7', 'page']])
@@ -77,7 +77,7 @@ test('after a failed read, reloading marks the same day', async () => {
 test('normal: the days, counts and addresses in the bar are unchanged', async () => {
   const { links } = await open(`${PATH}?date=2030-01-10&waiting=2`)
   assert.deepEqual(links.map(item => [item.text, item.href.replace(PATH, '')]), [
-    ['←', '?date=2030-01-09&waiting=2'], ['Thu, Jan 10 · 2', '?date=2030-01-10&waiting=2'], ['Fri, Jan 11', '?date=2030-01-11&waiting=2'], ['Sat, Jan 12', '?date=2030-01-12&waiting=2'],
+    ['←', '?date=2030-01-03&waiting=2'], ['Previous day', '?date=2030-01-09&waiting=2'], ['Thu, Jan 10 · 2', '?date=2030-01-10&waiting=2'], ['Fri, Jan 11', '?date=2030-01-11&waiting=2'], ['Sat, Jan 12', '?date=2030-01-12&waiting=2'],
     ['Sun, Jan 13', '?date=2030-01-13&waiting=2'], ['Mon, Jan 14', '?date=2030-01-14&waiting=2'], ['Tue, Jan 15', '?date=2030-01-15&waiting=2'], ['Wed, Jan 16', '?date=2030-01-16&waiting=2'],
     ['→', '?date=2030-01-17&waiting=2'], ['Today', '?waiting=2'],
   ])
