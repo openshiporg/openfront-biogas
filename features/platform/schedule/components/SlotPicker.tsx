@@ -29,6 +29,8 @@ export function SlotPicker({ visitId, expectedVersion, create, from, near, techs
   const [choice, setChoice] = React.useState('');
   const [techChoice, setTech] = React.useState('');
   const [secondChoice, setSecond] = React.useState('');
+  // Who the dispatcher last picked as second. A new slot starts without a crew; this only lets the picker say who was left off.
+  const [pickedSecond, setPickedSecond] = React.useState('');
   const [error, setError] = React.useState('');
   const [done, setDone] = React.useState('');
   const [pending, start] = React.useTransition();
@@ -68,6 +70,7 @@ export function SlotPicker({ visitId, expectedVersion, create, from, near, techs
   // A refresh can drop a chosen technician from the slot; never submit one the selects no longer offer.
   const tech = slot?.technicianIds.includes(techChoice) ? techChoice : '';
   const second = secondChoice !== tech && slot?.technicianIds.includes(secondChoice) ? secondChoice : '';
+  const leftOff = slot && pickedSecond && pickedSecond !== second && pickedSecond !== tech ? pickedSecond : '';
   function book() {
     if (!slot || !tech) { setError('Pick a slot and a technician.'); return; }
     const input = { ...(visitId ? { visitId, expectedVersion } : create), date: slot.date, slotIndex: slot.slotIndex, technicianIds: [tech, ...(second && second !== tech ? [second] : [])] };
@@ -80,13 +83,13 @@ export function SlotPicker({ visitId, expectedVersion, create, from, near, techs
       const r = await runCommand('scheduleVisit', { input }, k, paths);
       // Refusals arrive as text without their code. Both a taken slot and a day off mean the free list on screen is out of date.
       if (!r.ok) { if (/slot|CAPACITY/i.test(r.error) || r.error === 'That technician is off that day.') load(`${r.error} Check the slot and technicians before trying again.`); else setError(r.error); return; }
-      key.current = null; setDone('Booked'); setSlots(null); setChoice(''); router.refresh();
+      key.current = null; setDone('Booked'); setSlots(null); setChoice(''); setPickedSecond(''); router.refresh();
     });
   }
 
   /** Shows the visit as it is now. The picker closes, so choices made against the old copy are never sent with the new version. */
   function reload() {
-    setError(''); setSlots(null); setChoice('');
+    setError(''); setSlots(null); setChoice(''); setPickedSecond('');
     start(() => router.refresh());
   }
 
@@ -114,11 +117,12 @@ export function SlotPicker({ visitId, expectedVersion, create, from, near, techs
             </select>
           </label>
           <label className="flex w-full flex-col gap-1 text-xs text-muted-foreground sm:w-48">Second (optional)
-            <select value={second} disabled={pending} onChange={e => setSecond(e.target.value)} className={inputClass}>
+            <select value={second} disabled={pending} onChange={e => { setSecond(e.target.value); setPickedSecond(e.target.value); }} className={inputClass}>
               <option value="">None</option>
               {slot.technicianIds.filter(id => id !== tech).map(id => <option key={id} value={id}>{names.get(id) ?? id}</option>)}
             </select>
           </label>
+          {leftOff ? <span role="status" className="w-full break-words text-xs text-amber-700 dark:text-amber-400">{names.get(leftOff) ?? leftOff} is not on this booking{slot.technicianIds.includes(leftOff) ? '. Choose the second technician again if needed.' : ': not free in this slot.'}</span> : null}
         </>
       ) : null}
       <button ref={bookButton} type="button" onClick={book} disabled={pending} className={cn(pillClass, 'border')}>{pending ? 'Working' : submit}</button>

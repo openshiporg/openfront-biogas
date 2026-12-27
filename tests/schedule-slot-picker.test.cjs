@@ -106,6 +106,7 @@ function picker(reads, bookings = [], props = {}) {
     focused: () => { view(); return page.activeElement === bookElement ? 'Book' : page.activeElement === body ? 'page' : 'elsewhere' },
     listening: () => listeners.size,
     buttons: () => view().filter(n => n.type === 'button').map(text),
+    note: () => view().filter(n => n.props.role === 'status').map(text).join(' | '),
     alert: () => view().filter(n => n.props.role === 'alert').map(text).join(' | '),
     text: () => { index = 0; return view().filter(n => n.type === 'span').map(text).join(' | ') },
   }
@@ -497,4 +498,80 @@ test('Book is not given focus it never had, or focus for anything but a refused 
   assert.equal(booked.focused(), 'page', 'booked')
   assert.match(booked.text(), /Booked/)
   assert.equal(booked.listening(), 0)
+})
+
+const AGAIN = 'Ben is not on this booking. Choose the second technician again if needed.', BUSY = 'Ben is not on this booking: not free in this slot.'
+
+test('after a refusal, a new slot says the second technician was left off, and sends only who is chosen', async () => {
+  const ui = picker([free(slot(0, 'ana', 'ben'), slot(1, 'ana', 'ben')), free(slot(1, 'ana', 'ben'))], [no(TAKEN), { ok: true, data: {} }])
+  await ui.press()
+  ui.pick(0, 'ana', 'ben')
+  assert.equal(ui.note(), '')
+  await ui.press()
+  ui.choose('Free slot', '2030-01-07|1')
+  assert.deepEqual([ui.shows('Technician'), ui.shows('Second')], ['', ''], 'nobody is put on the new slot')
+  assert.equal(ui.note(), AGAIN)
+  ui.choose('Technician', 'ana')
+  assert.equal(ui.note(), AGAIN)
+  await ui.press()
+  assert.deepEqual(ui.sent.map(booking => booking.technicianIds), [['ana', 'ben'], ['ana']], 'the note does not block or change a booking')
+})
+
+test('choosing the second technician again clears the note and sends both', async () => {
+  const ui = picker([free(slot(0, 'ana', 'ben'), slot(1, 'ana', 'ben')), free(slot(1, 'ana', 'ben'))], [no(TAKEN), { ok: true, data: {} }])
+  await ui.press()
+  ui.pick(0, 'ana', 'ben')
+  await ui.press()
+  ui.pick(1, 'ana', 'ben')
+  assert.equal(ui.note(), '')
+  await ui.press()
+  assert.deepEqual(ui.sent[1].technicianIds, ['ana', 'ben'])
+})
+
+test('a second technician who is not free is named, in the same slot after a refusal and in a new one', async () => {
+  const ui = picker([free(slot(0, 'ana', 'ben')), free(slot(0, 'ana'), slot(1, 'ana'))], [no(OFF)])
+  await ui.press()
+  ui.pick(0, 'ana', 'ben')
+  await ui.press()
+  assert.equal(ui.shows('Technician'), 'ana')
+  assert.equal(ui.note(), BUSY)
+  ui.choose('Free slot', '2030-01-07|1')
+  assert.equal(ui.note(), BUSY)
+})
+
+test('the note follows other dates, and goes once someone else or nobody is chosen, or that person leads', async () => {
+  const ui = picker([free(slot(0, 'ana', 'ben', 'cy')), free(slot(1, 'ana', 'ben', 'cy'))])
+  await ui.press()
+  ui.pick(0, 'ana', 'ben')
+  await ui.press('Later')
+  assert.equal(ui.note(), '', 'no slot is chosen yet')
+  ui.choose('Free slot', '2030-01-07|1')
+  assert.equal(ui.note(), AGAIN)
+  ui.choose('Technician', 'ben')
+  assert.equal(ui.note(), '')
+  ui.choose('Technician', 'ana')
+  assert.equal(ui.note(), AGAIN)
+  ui.choose('Second', 'cy')
+  assert.equal(ui.note(), '')
+  ui.choose('Second', '')
+  ui.choose('Free slot', '2030-01-07|1')
+  assert.equal(ui.note(), '', 'None was the last choice')
+})
+
+test('a visit that never had a second technician, was booked, or was reloaded starts without the note', async () => {
+  const single = picker([free(slot(0, 'ana', 'ben'), slot(1, 'ana', 'ben'))])
+  await single.press()
+  single.pick(0, 'ana')
+  single.choose('Free slot', '2030-01-07|1')
+  assert.equal(single.note(), '')
+  for (const [reply, after] of [[{ ok: true, data: {} }, null], [no(MOVED), 'Reload visit']]) {
+    const ui = picker([free(slot(0, 'ana', 'ben')), free(slot(1, 'ana', 'ben'))], [reply])
+    await ui.press()
+    ui.pick(0, 'ana', 'ben')
+    await ui.press()
+    if (after) await ui.press(after)
+    await ui.press()
+    ui.choose('Free slot', '2030-01-07|1')
+    assert.equal(ui.note(), '')
+  }
 })
