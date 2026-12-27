@@ -1007,3 +1007,72 @@ test('a missing technician does not hide that the visit was changed, and a serve
   assert.ok(ui.buttons().includes('Reload visit'))
   assert.equal(ui.sent.length, 1)
 })
+
+const ANA_OFF = AGAIN.replace('Ben', 'Ana')
+
+test('making the second technician the main one says who is no longer on the booking, and sends exactly what is shown', async () => {
+  const ui = picker([free(slot(0, 'ana', 'ben', 'cy'))], [{ ok: true, data: {} }])
+  await ui.press()
+  ui.pick(0, 'ana', 'ben')
+  assert.equal(ui.note(), '')
+  ui.choose('Technician', 'ben')
+  assert.deepEqual([ui.shows('Technician'), ui.shows('Second')], ['ben', ''], 'nobody is swapped in')
+  assert.equal(ui.note(), ANA_OFF)
+  await ui.press()
+  assert.deepEqual(ui.sent[0].technicianIds, ['ben'])
+})
+
+test('the note goes once the displaced technician is chosen again, is made main again, or someone else is second', async () => {
+  for (const [label, value, sent] of [['Second', 'ana', ['ben', 'ana']], ['Technician', 'ana', ['ana', 'ben']], ['Second', 'cy', ['ben', 'cy']]]) {
+    const ui = picker([free(slot(0, 'ana', 'ben', 'cy'))], [{ ok: true, data: {} }])
+    await ui.press()
+    ui.pick(0, 'ana', 'ben')
+    ui.choose('Technician', 'ben')
+    ui.choose(label, value)
+    assert.equal(ui.note(), '')
+    assert.deepEqual([ui.shows('Technician'), ui.shows('Second')], sent)
+    await ui.press()
+    assert.deepEqual(ui.sent[0].technicianIds, sent)
+  }
+})
+
+test('replacing the main technician with a third person, or having no main one yet, leaves nobody unaccounted for', async () => {
+  const ui = picker([free(slot(0, 'ana', 'ben', 'cy'))])
+  await ui.press()
+  ui.pick(0, 'ana', 'ben')
+  ui.choose('Technician', 'cy')
+  assert.deepEqual([ui.shows('Second'), ui.note()], ['ben', ''])
+  ui.choose('Technician', 'ben')
+  assert.equal(ui.note(), AGAIN.replace('Ben', 'Cy'))
+  ui.choose('Technician', 'ana')
+  assert.deepEqual([ui.shows('Second'), ui.note()], ['ben', ''], 'the pair on screen is complete')
+  const alone = picker([free(slot(0, 'ana', 'ben'))])
+  await alone.press()
+  alone.choose('Free slot', '2030-01-07|0')
+  alone.choose('Second', 'ben')
+  alone.choose('Technician', 'ben')
+  assert.equal(alone.note(), '')
+})
+
+test('after a refusal the displaced technician is still named, or said not to be free', async () => {
+  const ui = picker([free(slot(0, 'ana', 'ben')), free(slot(1, 'ben'))], [no(TAKEN)])
+  await ui.press()
+  ui.pick(0, 'ana', 'ben')
+  ui.choose('Technician', 'ben')
+  await ui.press()
+  ui.choose('Free slot', '2030-01-07|1')
+  assert.equal(ui.note(), BUSY.replace('Ben', 'Ana'))
+  assert.equal(ui.sent.length, 1)
+})
+
+test('a later slot change names the second technician who was on screen, not one displaced earlier', async () => {
+  for (const mains of [['ben', 'ana'], ['ben', 'cy'], ['cy']]) {
+    const ui = picker([free(slot(0, 'ana', 'ben', 'cy'), slot(1, 'ana', 'ben', 'cy'))])
+    await ui.press()
+    ui.pick(0, 'ana', 'ben')
+    for (const main of mains) ui.choose('Technician', main)
+    assert.deepEqual([ui.shows('Second'), ui.note()], ['ben', ''])
+    ui.choose('Free slot', '2030-01-07|1')
+    assert.equal(ui.note(), AGAIN, mains.join())
+  }
+})

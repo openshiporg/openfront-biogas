@@ -38,7 +38,7 @@ export function SlotPicker({ visitId, visit, expectedVersion, create, from, near
   const [choice, setChoice] = React.useState('');
   const [techChoice, setTech] = React.useState('');
   const [secondChoice, setSecond] = React.useState('');
-  // Who the dispatcher last picked as second. A new slot starts without a crew; this only lets the picker say who was left off.
+  // Who the dispatcher last picked as second, or the main technician that second replaced. Nobody is added back; this only lets the picker say who was left off.
   const [pickedSecond, setPickedSecond] = React.useState('');
   const [error, setError] = React.useState('');
   // The part of the message that is only about the slot and technicians chosen when it appeared.
@@ -99,6 +99,11 @@ export function SlotPicker({ visitId, visit, expectedVersion, create, from, near
   const tech = slot?.technicianIds.includes(techChoice) ? techChoice : '';
   const second = secondChoice !== tech && slot?.technicianIds.includes(secondChoice) ? secondChoice : '';
   const leftOff = slot && pickedSecond && pickedSecond !== second && pickedSecond !== tech ? pickedSecond : '';
+  function chooseTech(id: string) {
+    setRefusal(''); setTech(id);
+    // The second technician becoming the main one leaves the old main one off; otherwise the second choice stands, or comes back.
+    if (id && id === second) { if (tech) setPickedSecond(tech); } else if (secondChoice && secondChoice !== id) setPickedSecond(secondChoice);
+  }
   function book() {
     // Pressing again changes no text on screen, so each press also goes to the empty field.
     if (!slot || !tech) { setRefusal(slot ? 'Pick a technician.' : 'Pick a slot and a technician.'); (slot ? techField : slotField).current?.focus(); return; }
@@ -152,7 +157,7 @@ export function SlotPicker({ visitId, visit, expectedVersion, create, from, near
       {slot ? (
         <>
           <label className="flex w-full flex-col gap-1 text-xs text-muted-foreground sm:w-48">Technician
-            <select ref={techField} value={tech} disabled={locked} onChange={e => { setRefusal(''); setTech(e.target.value); }} className={inputClass}>
+            <select ref={techField} value={tech} disabled={locked} onChange={e => chooseTech(e.target.value)} className={inputClass}>
               <option value="">Pick…</option>
               {[...slot.technicianIds].sort((a, b) => order(a) - order(b)).map(id => <option key={id} value={id}>{names.get(id) ?? id}</option>)}
             </select>
