@@ -659,3 +659,92 @@ test('losing the list of free slots is only a failed load, and it can be tried a
   await ui.press('Later')
   assert.equal(ui.alert(), '')
 })
+
+test('a refusal about the old choice goes once the slot, technician or second technician changes', async () => {
+  for (const [label, value] of [['Free slot', '2030-01-07|1'], ['Technician', 'cy'], ['Second', 'ben']]) {
+    for (const reason of [TAKEN, OFF]) {
+      const all = [slot(0, 'ana', 'ben', 'cy'), slot(1, 'ana', 'ben')]
+      const ui = picker([free(...all), free(...all)], [no(reason)])
+      await ui.press()
+      ui.pick(0, 'ana')
+      await ui.press()
+      assert.match(ui.alert(), /Check the slot and technicians/, 'it stays until something is chosen')
+      ui.choose(label, value)
+      assert.equal(ui.alert(), '', `${label} after "${reason}"`)
+      assert.equal(ui.sent.length, 1)
+    }
+  }
+})
+
+test('a new choice that is refused shows its own reason', async () => {
+  const ui = picker([free(slot(0, 'ana'), slot(1, 'ana')), free(slot(1, 'ana')), free()], [no(TAKEN), no(OFF)])
+  await ui.press()
+  ui.pick(0, 'ana')
+  await ui.press()
+  ui.pick(1, 'ana')
+  assert.equal(ui.alert(), '')
+  await ui.press()
+  assert.match(ui.alert(), /That technician is off that day/)
+  assert.doesNotMatch(ui.alert(), /just taken/)
+})
+
+test('sending the same choice again replaces the old refusal instead of adding to it', async () => {
+  const [reply, answer] = later()
+  const ui = picker([free(slot(0, 'ana')), free(slot(0, 'ana'))], [no(TAKEN), reply])
+  await ui.press()
+  ui.pick(0, 'ana')
+  await ui.press()
+  const booking = ui.press()
+  assert.equal(ui.alert(), '')
+  answer(no(MOVED))
+  await booking
+  assert.equal(ui.alert(), MOVED)
+  assert.equal(ui.sent[0].key, ui.sent[1].key)
+})
+
+test('a list that could not be refreshed is still said to be old after another choice', async () => {
+  const ui = picker([free(slot(0, 'ana'), slot(1, 'ana')), no('Lookup failed')], [no(TAKEN)])
+  await ui.press()
+  ui.pick(0, 'ana')
+  await ui.press()
+  ui.choose('Free slot', '2030-01-07|1')
+  assert.equal(ui.alert(), 'Free slots could not be refreshed: Lookup failed')
+})
+
+test('a problem that is not about the choice stays, with its way out', async () => {
+  for (const [reason, action] of [[MOVED, 'Reload visit'], ['This visit can no longer be moved.', 'Reload visit'], ['The get-ready checklist is not done. Tick the items or override with a reason first.', null], ['Ticket not found.', null]]) {
+    const ui = picker([free(slot(0, 'ana', 'ben'), slot(1, 'ana', 'ben'))], [no(reason)])
+    await ui.press()
+    ui.pick(0, 'ana')
+    await ui.press()
+    ui.pick(1, 'ana', 'ben')
+    assert.equal(ui.alert(), reason)
+    assert.equal(ui.buttons().includes('Reload visit'), action !== null)
+  }
+})
+
+test('an unconfirmed booking keeps its warning and its lock', async () => {
+  const ui = picker([free(slot(0, 'ana'), slot(1, 'ana'))], ['lost'])
+  await ui.press()
+  ui.pick(0, 'ana')
+  await ui.press()
+  assert.match(ui.alert(), MAYBE)
+  assert.deepEqual(ui.locked(), [true, true, true])
+  assert.ok(ui.buttons().includes('Check booking'))
+})
+
+test('normal: the reminder to choose, and a technician who may not be sent, go with the next choice', async () => {
+  const ui = picker([free(slot(0, 'ana', 'ben'))], [no('Only active field staff can be assigned to a visit.'), { ok: true, data: {} }])
+  await ui.press()
+  await ui.press()
+  assert.equal(ui.alert(), 'Pick a slot and a technician.')
+  ui.pick(0, 'ana')
+  assert.equal(ui.alert(), '')
+  await ui.press()
+  assert.match(ui.alert(), /Only active field staff/)
+  ui.choose('Technician', 'ben')
+  assert.equal(ui.alert(), '')
+  await ui.press()
+  assert.match(ui.text(), /Booked/)
+  assert.notEqual(ui.sent[0].key, ui.sent[1].key)
+})
