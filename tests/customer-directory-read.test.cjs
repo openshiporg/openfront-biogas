@@ -11,8 +11,8 @@ const ports = {
   'next/navigation': { useRouter: () => ({}) },
   'next/link': { default: 'a' },
   '../../lib/format': { money: String, label: String },
-  '../../components/ui': { Page: children, Empty: children, Section: children, Meta: children,
-    Row: ({ href, children }) => React.createElement('a', { href }, children), Tabs: () => null, Stat: () => null },
+  '../../components/ui': { Page: children, Empty: children, Section: ({ title, children }) => React.createElement('section', null, React.createElement('h2', null, title), children), Meta: children,
+    Row: ({ href, children }) => React.createElement('a', { href }, children), Tabs: () => null, Stat: ({ name, value }) => React.createElement('div', null, name, ': ', value) },
   '../../records/RecordForm': { RecordForm: () => 'Add customer' },
 }
 function load(name) {
@@ -66,4 +66,30 @@ test('successful empty, miss and populated results stay distinct; permission gat
   assert.match(html, /href="\/dashboard\/platform\/customers\/one"/)
   assert.match(html, /Add customer/)
   assert.doesNotMatch(html, /Retry|Nobody matches/)
+})
+
+test('type-only zero is scoped even when other customers exist', async () => {
+  result = { total: 48, customers: [] }
+  const html = await draw({ type: 'farm' })
+  assert.match(html, /No customers of this type/)
+  assert.doesNotMatch(html, /No customers yet/)
+  assert.match(html, /All customers: 48/)
+  assert.match(html, /With a system in view: 0<\/div>/)
+})
+
+test('directory total is not a match count or a system count', async () => {
+  const customers = Array.from({ length: 100 }, (_, i) => ({
+    id: String(i), sites: [], systemsCount: i === 0 ? 1 : 0, ticketsCount: 0, storeCreditAmount: 0,
+  }))
+  result = { total: 100, customers }
+  assert.match(await draw({}), /<h2>100 customers<\/h2>/)
+  result.total = 105
+  assert.match(await draw({}), /Showing 100 of 105 customers/)
+  for (const sp of [{ q: 'A' }, { type: 'farm' }, filters]) {
+    const html = await draw(sp)
+    assert.match(html, /First 100 matches/)
+    assert.match(html, /With a system in view: 1<\/div>/)
+  }
+  result.customers = customers.slice(0, 1)
+  assert.match(await draw(filters), /<h2>1 customer<\/h2>/)
 })

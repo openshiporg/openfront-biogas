@@ -7,6 +7,14 @@ import { RecordForm } from '../../records/RecordForm'
 const PATH = '/dashboard/platform/customers'
 const TYPES = ['household', 'farm', 'institution']
 
+// customersCount is unfiltered; at the cap we cannot infer how many matches remain.
+function resultTitle(shown: number, total: number, filtered: boolean) {
+  if (shown === 100 && total > shown) {
+    return filtered ? 'First 100 matches' : `Showing ${shown} of ${total} customers`
+  }
+  return shown === 1 ? '1 customer' : `${shown} customers`
+}
+
 /** P56: find a customer by name, phone, email or number; see what each has with us; add one. */
 export default async function CustomersPage({ searchParams }: { searchParams: Promise<{ q?: string | string[]; type?: string | string[] }> }) {
   const sp = await searchParams
@@ -40,8 +48,8 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
     <Page key={me.id} title="Customers">
       {malformed ? <Empty>Invalid customer filters.</Empty> : retry ? <Empty>Customers could not be loaded. <DirectoryRetry href={retry} /></Empty> : <>
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <Stat name="Customers" value={d.total} />
-        <Stat name="With a system" value={d.customers.filter((c: any) => c.systemsCount).length + (d.customers.length < d.total ? '+' : '')} />
+        <Stat name="All customers" value={d.total} />
+        <Stat name="With a system in view" value={d.customers.filter((c: any) => c.systemsCount).length} />
         <Stat name="Open tickets in view" value={d.customers.reduce((t: number, c: any) => t + c.ticketsCount, 0)} />
         <Stat name="Store credit in view" value={money(d.customers.reduce((t: number, c: any) => t + c.storeCreditAmount, 0), co.currencyCode)} />
       </div>
@@ -52,7 +60,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         <input name="q" defaultValue={unavailable ? '' : term} placeholder="Name, phone, email or number" className="h-9 w-full rounded-md border bg-background px-3 text-sm sm:w-80" />
         <button className="h-9 rounded-md border px-3 text-sm">Find</button>
       </form>
-      {!unavailable && <Section title={`${d.customers.length}${d.customers.length === 100 ? '+' : ''} customers`}>
+      {!unavailable && <Section title={resultTitle(d.customers.length, d.total, !!(term || where.type))}>
         {d.customers.length ? d.customers.map((c: any) => (
           <Row key={c.id} href={`${PATH}/${c.id}`}>
             <span className="space-y-0.5">
@@ -61,7 +69,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
             </span>
             <Meta>{c.ordersCount} orders · {c.systemsCount} systems{c.ticketsCount ? ` · ${c.ticketsCount} open tickets` : ''}{c.storeCreditAmount ? ` · ${money(c.storeCreditAmount, c.currencyCode)} credit` : ''}</Meta>
           </Row>
-        )) : <Empty>{term ? `Nobody matches “${term}”.` : 'No customers yet.'}</Empty>}
+        )) : <Empty>{term ? `Nobody matches “${term}”.` : where.type ? 'No customers of this type.' : 'No customers yet.'}</Empty>}
       </Section>}
       {canAdd ? (
         <fieldset key={me.id} disabled={unavailable} hidden={unavailable}>
